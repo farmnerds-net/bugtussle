@@ -4,6 +4,25 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T2, the headless session)
+
+- **Real programs are driven through `harness::session::Session`:** the
+  program on a pseudo-terminal, its output fed to the core, the core's
+  replies written back. It is the whole terminal minus the window, and it
+  is what the real-app scripts and esctest2 run on.
+- **No fixed sleeps.** A script waits for something it can see on the
+  screen (`wait_for`, `wait_for_text`), with a deadline. A missed deadline
+  and a program that ends early are different errors, and both carry the
+  full snapshot of the screen, so a failure in CI can be read without
+  rerunning it. `settle` (wait until output pauses) exists for redraws with
+  no visible end, and is the second choice.
+- **A reply the program did not wait for is not an error.** Programs ask
+  for the cursor position and exit; the write of the answer then fails, and
+  the session carries on.
+- **The screen only changes inside the waiting calls.** The session is
+  single-threaded on purpose: what a test reads between two waits cannot
+  move under it.
+
 ## 2026-12-13 (release workflow and drafts)
 
 - **A draft release is published, a published one is left alone.** When a
