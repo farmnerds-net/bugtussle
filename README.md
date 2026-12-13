@@ -39,6 +39,20 @@ cargo test --workspace
 
 The toolchain is pinned in `rust-toolchain.toml`; rustup installs it on first use.
 
+## Benchmarks
+
+```sh
+# Wall-clock, on a quiet machine
+cargo bench -p bugtussle-harness --bench wallclock
+
+# Instruction counts, as CI measures them (Linux, needs valgrind)
+scripts/bench.sh measure /tmp/now.tsv
+scripts/bench.sh compare /tmp/before.tsv /tmp/now.tsv
+```
+
+CI fails a change that makes any workload cost over 5% more instructions
+than the commit it is based on.
+
 ## Licence
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or

@@ -6,7 +6,12 @@
 //! - [`golden`]: golden screens. A byte stream goes in, an exact, reviewable
 //!   text snapshot of the screen comes out and is compared with a stored one.
 //!
-//! Differential tests against `alacritty_terminal`, the real-app driver and
-//! recorded-session replay arrive later in T1 and in T2.
+//! - [`workload`]: benchmark workloads, shared by the instruction-count and
+//!   wall-clock benchmark runners.
+//!
+//! The differential tests against `alacritty_terminal` live in
+//! `tests/differential.rs`. The real-app driver and recorded-session replay
+//! arrive in T2.
 
 pub mod golden;
+pub mod workload;

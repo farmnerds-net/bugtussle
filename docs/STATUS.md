@@ -31,7 +31,7 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 | Harness: golden screens | Done: format, runner, 65 reviewed cases |
 | Harness: differential tests against `alacritty_terminal` | Done: text, cursor and screen compared; styles and scrollback not yet |
 | Fuzz targets (`cargo-fuzz`) and the sharded CI job | Done: two targets, 10 minutes per commit in CI, gate run by pushing a `gate/` branch |
-| Parser and screen-update micro-benchmarks | Not started |
+| Parser and screen-update micro-benchmarks | Done: 13 workloads; CI fails a change that costs over 5% more instructions on any of them; wall-clock runs wait for the VM |
 
 ## Done
 
@@ -55,6 +55,7 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 - T1: replies to the program (cursor position, device attributes, mode and setting queries).
 - T1: differential tests against `alacritty_terminal`; two bugs of ours found and fixed.
 - T1: fuzz targets and CI jobs; one crash found and fixed.
+- T1: benchmarks. Instruction counts gate every change in CI; criterion wall-clock benchmarks over the same workloads.
 
 ## Parked
 
@@ -73,7 +74,9 @@ None of these block work; everything below is worked around until done.
    Settings → Actions → General → "Require approval for all external
    contributors". Do this before registering the self-hosted runner.
 3. **Repo setting: protect `main`.** Require a pull request and the checks
-   `test (ubuntu-latest)`, `test (windows-latest)` and `dependency gates`.
+   `test (ubuntu-latest)`, `test (windows-latest)`, `dependency gates` and
+   `benchmarks (instruction counts)`. The fuzz jobs cannot be required:
+   they are skipped for changes that do not touch the core.
    Desktop-level jobs must never be required. Until this is set, the agent
    follows the PR-only rule by convention.
 4. **Repo setting: let Actions create releases.** If the release workflow's
@@ -88,7 +91,12 @@ None of these block work; everything below is worked around until done.
 
 ## Skipped desktop tests (waiting on the VM)
 
-None yet. T0 and T1 have no desktop-level tests.
+No tests yet: T0 and T1 have no desktop-level tests.
+
+Waiting on the VM all the same: wall-clock benchmark numbers. CI gates on
+instruction counts and only checks that the wall-clock benchmarks run; the
+spec takes official timings from the VM. Until it exists, reports carry
+instruction counts only.
 
 ## Notes for J.D.
 
