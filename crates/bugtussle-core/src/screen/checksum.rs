@@ -154,26 +154,38 @@ impl Screen {
     }
 
     /// The rectangle named by four parameters starting at `first`: top,
-    /// left, bottom, right, counted from 1, each defaulting to the edge of
-    /// the screen. In origin mode they are counted from the margins. Edges
-    /// are pulled inside the screen; a rectangle that ends before it starts
-    /// is none at all. (xterm's `xtermParseRect` and `validRect`.)
+    /// left, bottom, right, counted from 1, each defaulting to its edge.
+    /// (xterm's `xtermParseRect` and `validRect`.)
     pub(super) fn rect(&self, params: &Params, first: usize) -> Option<Rect> {
-        let edge = |index: usize, default: usize, offset: usize, size: usize| {
-            let value = usize::from(params.get_or(first + index, 0));
-            let value = if value == 0 { default } else { value };
-            (value + offset).clamp(1, size) - 1
-        };
-        let (row_offset, col_offset) = if self.modes.origin {
-            (self.top, self.left)
+        self.rect_of([0, 1, 2, 3].map(|index| params.get_or(first + index, 0)))
+    }
+
+    /// The rectangle with these edges: top, left, bottom, right, counted
+    /// from 1, 0 for "the edge". Out of origin mode the edges are the
+    /// screen's. In origin mode they are the margins': the numbers count
+    /// from the top and left margins and the rectangle cannot reach past
+    /// any of the four. An edge beyond is pulled in; a rectangle that ends
+    /// before it starts is none at all.
+    ///
+    /// xterm adds the margin offset to a defaulted top or left edge a
+    /// second time in origin mode, which nothing suggests is meant; here a
+    /// defaulted edge is the edge.
+    pub(super) fn rect_of(&self, edges: [u16; 4]) -> Option<Rect> {
+        let (first_row, last_row, first_col, last_col) = if self.modes.origin {
+            (self.top, self.bottom, self.left, self.right)
         } else {
-            (0, 0)
+            (0, self.rows - 1, 0, self.cols - 1)
         };
+        let edge = |value: u16, default: usize, first: usize, last: usize| match value {
+            0 => default,
+            value => (first + usize::from(value) - 1).min(last),
+        };
+        let [top, left, bottom, right] = edges;
         let rect = Rect {
-            top: edge(0, 1, row_offset, self.rows),
-            left: edge(1, 1, col_offset, self.cols),
-            bottom: edge(2, self.rows, row_offset, self.rows),
-            right: edge(3, self.cols, col_offset, self.cols),
+            top: edge(top, first_row, first_row, last_row),
+            left: edge(left, first_col, first_col, last_col),
+            bottom: edge(bottom, last_row, first_row, last_row),
+            right: edge(right, last_col, first_col, last_col),
         };
         (rect.top <= rect.bottom && rect.left <= rect.right).then_some(rect)
     }

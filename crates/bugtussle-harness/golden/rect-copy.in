@@ -1,0 +1,10 @@
+# DECCRA (CSI Pts;Pls;Pbs;Prs;Pps;Ptd;Pld;Ppd $ v) copies a rectangle,
+# rendition and all. The first copy overlaps its source; the second is cut
+# off at the edge of the screen; the third, in origin mode with margins,
+# counts from the margins and stops at them.
+size 8x5
+---
+\e[1mab\e[mcdefgh\r\nijklmnop\r\nqrstuvwx
+\e[1;1;2;3;1;2;2;1$v
+\e[1;1;2;2;1;4;7;1$v
+\e[?69h\e[2;4s\e[2;4r\e[?6h\e[1;1;1;3;1;3;2;1$v

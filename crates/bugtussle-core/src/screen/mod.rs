@@ -19,6 +19,7 @@ mod checksum;
 mod clipboard;
 mod osc;
 mod palette;
+mod rect;
 mod report;
 mod resize;
 mod sgr;
@@ -254,6 +255,9 @@ pub struct Screen {
     level: u8,
     /// Which erases respect protected characters.
     protection: Protection,
+    /// DECSACE: 0 or 1 when DECCARA and DECRARA change a stream of
+    /// characters, 2 when they change a rectangle.
+    attribute_change_extent: u8,
     tab_stops: Vec<bool>,
     charsets: [Charset; 2],
     active_charset: usize,
@@ -343,6 +347,7 @@ impl Screen {
             checksums: checksum::Checksums::default(),
             level: MAX_LEVEL,
             protection: Protection::Off,
+            attribute_change_extent: 0,
             window: window::Window::default(),
             cursor_style: 0,
             replies: Vec::new(),
@@ -1710,6 +1715,11 @@ impl Perform for Screen {
             (b"?", b'J') => self.erase_in_display(params.get_or(0, 0), true),
             (b"?", b'K') => self.erase_in_line(params.get_or(0, 0), true),
             (b"\"", b'q') => self.select_character_protection(params),
+            (b"$", b'x') => self.fill_rectangle(params),
+            (b"$", b'z') => self.erase_rectangle(params),
+            (b"$", b'{') => self.selective_erase_rectangle(params),
+            (b"$", b'v') => self.copy_rectangle(params),
+            (b"*", b'x') => self.select_attribute_change_extent(params),
             (b"", b'X') => {
                 let Cursor { row, col, .. } = self.cursor;
                 let keep = self.keeps_protected(false);
