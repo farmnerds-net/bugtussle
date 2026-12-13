@@ -4,3 +4,4 @@
 # font or the operating system. Adding a line here needs a dated entry in
 # docs/DECISIONS.md saying why.
 bugtussle-core
+unicode-segmentation

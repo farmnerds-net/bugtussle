@@ -1,0 +1,1083 @@
+//! The screen model: the grid of cells a program draws on.
+//!
+//! [`Screen`] receives the parser's events (it implements [`Perform`]) and
+//! keeps the state a terminal has: the grid, the cursor, the current style,
+//! the scroll region, tab stops, modes, the alternate screen and the lines
+//! that have scrolled off the top.
+//!
+//! The reference for behaviour is xterm. This first version covers printing
+//! (with wrapping, wide characters and grapheme clusters), the C0 controls,
+//! cursor movement, erasing, inserting and deleting, scrolling and scroll
+//! regions, SGR, tab stops, save and restore cursor, the DEC line-drawing
+//! character set and the alternate screen. Resizing with reflow, left and
+//! right margins and reports back to the program are not here yet; see
+//! `docs/STATUS.md`.
+
+mod cell;
+mod sgr;
+
+use std::collections::VecDeque;
+
+use unicode_segmentation::UnicodeSegmentation;
+
+pub use cell::{Cell, CellKind, Color, MAX_CLUSTER_EXTRA_BYTES, Row, Style, Underline};
+
+use crate::parser::{Params, Perform};
+use crate::width::{WidthClass, is_variation_base, width_class};
+
+/// The widest and tallest screen supported, in cells.
+pub const MAX_DIMENSION: usize = 10_000;
+
+/// The default number of lines kept after they scroll off the top.
+pub const DEFAULT_SCROLLBACK_LINES: usize = 10_000;
+
+/// The longest window title kept, in bytes. Longer titles are cut.
+pub const MAX_TITLE_BYTES: usize = 4096;
+
+const VS15: char = '\u{FE0E}';
+const VS16: char = '\u{FE0F}';
+
+/// Where the cursor is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Cursor {
+    /// Row, counted from 0 at the top.
+    pub row: usize,
+    /// Column, counted from 0 at the left.
+    pub col: usize,
+    /// The last column has been written and the next printed character will
+    /// wrap to the next line first. Until then the cursor stays on the last
+    /// column.
+    pub pending_wrap: bool,
+}
+
+/// A character set that can be designated into G0 or G1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Charset {
+    #[default]
+    Ascii,
+    /// DEC Special Graphics: the VT100 line-drawing characters.
+    DecGraphics,
+}
+
+/// What DECSC saves and DECRC restores.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SavedCursor {
+    cursor: Cursor,
+    pen: Style,
+    origin: bool,
+    charsets: [Charset; 2],
+    active_charset: usize,
+}
+
+/// Modes a program can set and reset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Modes {
+    /// DECAWM (`?7`): printing past the last column wraps to the next line.
+    pub autowrap: bool,
+    /// DECOM (`?6`): cursor addressing is relative to the scroll region.
+    pub origin: bool,
+    /// IRM (`4`): printing inserts instead of overwriting.
+    pub insert: bool,
+    /// LNM (`20`): line feed also returns to the first column.
+    pub linefeed_newline: bool,
+    /// DECTCEM (`?25`): the cursor is drawn.
+    pub cursor_visible: bool,
+    /// `?12`: the cursor blinks.
+    pub cursor_blink: bool,
+    /// DECCKM (`?1`): cursor keys send application sequences.
+    pub application_cursor_keys: bool,
+    /// DECKPAM (`ESC =`): the keypad sends application sequences.
+    pub application_keypad: bool,
+    /// DECSCNM (`?5`): the whole screen is drawn in reverse video.
+    pub reverse_video: bool,
+    /// `?1004`: the program wants focus-in and focus-out events.
+    pub focus_events: bool,
+    /// `?2004`: pasted text is wrapped in bracketed-paste markers.
+    pub bracketed_paste: bool,
+    /// `?2026`: the program is in the middle of a screen update, and the
+    /// display should wait for it to finish.
+    pub synchronized_output: bool,
+    /// `?9`: X10 mouse reporting.
+    pub mouse_x10: bool,
+    /// `?1000`: report mouse button presses and releases.
+    pub mouse_normal: bool,
+    /// `?1002`: also report motion while a button is held.
+    pub mouse_button_event: bool,
+    /// `?1003`: report all mouse motion.
+    pub mouse_any_event: bool,
+    /// `?1006`: mouse reports use the SGR encoding.
+    pub mouse_sgr: bool,
+    /// `?1007`: the wheel sends cursor keys on the alternate screen.
+    pub alternate_scroll: bool,
+}
+
+impl Default for Modes {
+    fn default() -> Self {
+        Self {
+            autowrap: true,
+            origin: false,
+            insert: false,
+            linefeed_newline: false,
+            cursor_visible: true,
+            cursor_blink: false,
+            application_cursor_keys: false,
+            application_keypad: false,
+            reverse_video: false,
+            focus_events: false,
+            bracketed_paste: false,
+            synchronized_output: false,
+            mouse_x10: false,
+            mouse_normal: false,
+            mouse_button_event: false,
+            mouse_any_event: false,
+            mouse_sgr: false,
+            alternate_scroll: false,
+        }
+    }
+}
+
+/// The screen model. See the [module documentation](self).
+#[derive(Debug, Clone)]
+pub struct Screen {
+    cols: usize,
+    rows: usize,
+    /// The screen being drawn on.
+    grid: Vec<Row>,
+    /// The screen not being drawn on: the alternate screen while the primary
+    /// is active, and the other way round.
+    inactive: Vec<Row>,
+    alternate_active: bool,
+
+    cursor: Cursor,
+    /// The style applied to printed characters.
+    pen: Style,
+    /// Saved cursors, one for the primary screen and one for the alternate.
+    saved: [Option<SavedCursor>; 2],
+
+    /// First and last row of the scroll region, inclusive.
+    top: usize,
+    bottom: usize,
+
+    modes: Modes,
+    tab_stops: Vec<bool>,
+    charsets: [Charset; 2],
+    active_charset: usize,
+
+    /// The last character printed, for REP.
+    last_printed: Option<char>,
+    /// The previous event was a printed character, so the next one may join
+    /// its grapheme cluster.
+    joinable: bool,
+    ambiguous_wide: bool,
+
+    scrollback: VecDeque<Row>,
+    scrollback_limit: usize,
+
+    title: String,
+    bell_count: u64,
+}
+
+fn default_tab_stops(cols: usize) -> Vec<bool> {
+    (0..cols).map(|col| col % 8 == 0 && col != 0).collect()
+}
+
+impl Screen {
+    /// A blank screen of `cols` by `rows` cells. Each dimension is clamped to
+    /// `1..=MAX_DIMENSION`.
+    pub fn new(cols: usize, rows: usize) -> Self {
+        let cols = cols.clamp(1, MAX_DIMENSION);
+        let rows = rows.clamp(1, MAX_DIMENSION);
+        Self {
+            cols,
+            rows,
+            grid: vec![Row::blank(cols, Color::Default); rows],
+            inactive: vec![Row::blank(cols, Color::Default); rows],
+            alternate_active: false,
+            cursor: Cursor::default(),
+            pen: Style::default(),
+            saved: [None, None],
+            top: 0,
+            bottom: rows - 1,
+            modes: Modes::default(),
+            tab_stops: default_tab_stops(cols),
+            charsets: [Charset::Ascii; 2],
+            active_charset: 0,
+            last_printed: None,
+            joinable: false,
+            ambiguous_wide: false,
+            scrollback: VecDeque::new(),
+            scrollback_limit: DEFAULT_SCROLLBACK_LINES,
+            title: String::new(),
+            bell_count: 0,
+        }
+    }
+
+    // --- Reading the screen -----------------------------------------------
+
+    /// The width of the screen in cells.
+    pub fn cols(&self) -> usize {
+        self.cols
+    }
+
+    /// The height of the screen in cells.
+    pub fn rows(&self) -> usize {
+        self.rows
+    }
+
+    /// The cursor.
+    pub fn cursor(&self) -> Cursor {
+        self.cursor
+    }
+
+    /// The style the next printed character will have.
+    pub fn pen(&self) -> Style {
+        self.pen
+    }
+
+    /// The modes currently set.
+    pub fn modes(&self) -> &Modes {
+        &self.modes
+    }
+
+    /// The scroll region as `(top, bottom)` rows, inclusive, counted from 0.
+    pub fn scroll_region(&self) -> (usize, usize) {
+        (self.top, self.bottom)
+    }
+
+    /// Whether the alternate screen is being shown.
+    pub fn is_alternate(&self) -> bool {
+        self.alternate_active
+    }
+
+    /// One line of the visible screen, or `None` past the bottom.
+    pub fn row(&self, row: usize) -> Option<&Row> {
+        self.grid.get(row)
+    }
+
+    /// One cell of the visible screen, or `None` outside it.
+    pub fn cell(&self, row: usize, col: usize) -> Option<&Cell> {
+        self.grid.get(row)?.cells.get(col)
+    }
+
+    /// The visible lines as text, top to bottom, trailing blanks removed.
+    pub fn lines(&self) -> Vec<String> {
+        self.grid.iter().map(Row::text).collect()
+    }
+
+    /// The lines that have scrolled off the top, oldest first.
+    pub fn scrollback(&self) -> impl ExactSizeIterator<Item = &Row> {
+        self.scrollback.iter()
+    }
+
+    /// The window title set by the program.
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
+    /// How many times the program has rung the bell.
+    pub fn bell_count(&self) -> u64 {
+        self.bell_count
+    }
+
+    // --- Settings ----------------------------------------------------------
+
+    /// Treat East Asian ambiguous characters as two cells wide.
+    pub fn set_ambiguous_wide(&mut self, wide: bool) {
+        self.ambiguous_wide = wide;
+    }
+
+    /// Set how many scrolled-off lines are kept. Lines beyond the new limit
+    /// are dropped, oldest first.
+    pub fn set_scrollback_limit(&mut self, lines: usize) {
+        self.scrollback_limit = lines;
+        while self.scrollback.len() > lines {
+            self.scrollback.pop_front();
+        }
+    }
+
+    /// Check the internal consistency of the screen. Returns a description
+    /// of the first problem found. Used by tests and fuzzing; a healthy
+    /// screen always returns `Ok`.
+    pub fn check_invariants(&self) -> Result<(), String> {
+        if self.grid.len() != self.rows || self.inactive.len() != self.rows {
+            return Err(format!(
+                "{} and {} rows stored, {} expected",
+                self.grid.len(),
+                self.inactive.len(),
+                self.rows
+            ));
+        }
+        if self.cursor.row >= self.rows || self.cursor.col >= self.cols {
+            return Err(format!("cursor {:?} is outside the grid", self.cursor));
+        }
+        if self.cursor.pending_wrap && self.cursor.col != self.cols - 1 {
+            return Err(format!(
+                "pending wrap away from the last column: {:?}",
+                self.cursor
+            ));
+        }
+        if (self.top >= self.bottom && self.rows > 1) || self.bottom >= self.rows {
+            return Err(format!("bad scroll region {}..={}", self.top, self.bottom));
+        }
+        if self.tab_stops.len() != self.cols {
+            return Err(format!(
+                "{} tab stops for {} columns",
+                self.tab_stops.len(),
+                self.cols
+            ));
+        }
+        if self.scrollback.len() > self.scrollback_limit {
+            return Err(format!(
+                "{} scrollback lines over the limit",
+                self.scrollback.len()
+            ));
+        }
+        let rows = self
+            .grid
+            .iter()
+            .chain(&self.inactive)
+            .chain(&self.scrollback);
+        for (index, row) in rows.enumerate() {
+            if row.cells.len() != self.cols {
+                return Err(format!("row {index} has {} cells", row.cells.len()));
+            }
+            for (col, cell) in row.cells.iter().enumerate() {
+                let ok = match cell.kind {
+                    CellKind::Normal => true,
+                    CellKind::Wide => row
+                        .cells
+                        .get(col + 1)
+                        .is_some_and(|next| next.kind == CellKind::WideSpacer),
+                    CellKind::WideSpacer => col > 0 && row.cells[col - 1].kind == CellKind::Wide,
+                };
+                if !ok {
+                    return Err(format!("row {index} col {col}: unpaired {:?}", cell.kind));
+                }
+                if cell.extra().len() > MAX_CLUSTER_EXTRA_BYTES {
+                    return Err(format!("row {index} col {col}: cluster too long"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    // --- Helpers -----------------------------------------------------------
+
+    fn blank_cell(&self) -> Cell {
+        Cell::blank(self.pen.bg)
+    }
+
+    fn blank_row(&self) -> Row {
+        Row::blank(self.cols, self.pen.bg)
+    }
+
+    /// Scroll rows `top..=bottom` up by `count`, filling with blank lines at
+    /// the bottom. Lines leaving the top of the primary screen are kept in
+    /// the scrollback when `keep` is set.
+    fn scroll_up(&mut self, top: usize, bottom: usize, count: usize, keep: bool) {
+        let count = count.min(bottom + 1 - top);
+        for _ in 0..count {
+            let line = self.grid.remove(top);
+            if keep && top == 0 && !self.alternate_active && self.scrollback_limit > 0 {
+                if self.scrollback.len() == self.scrollback_limit {
+                    self.scrollback.pop_front();
+                }
+                self.scrollback.push_back(line);
+            }
+            let blank = self.blank_row();
+            self.grid.insert(bottom, blank);
+        }
+    }
+
+    /// Scroll rows `top..=bottom` down by `count`, filling with blank lines
+    /// at the top.
+    fn scroll_down(&mut self, top: usize, bottom: usize, count: usize) {
+        let count = count.min(bottom + 1 - top);
+        for _ in 0..count {
+            self.grid.remove(bottom);
+            let blank = self.blank_row();
+            self.grid.insert(top, blank);
+        }
+    }
+
+    /// Move down one line, scrolling the region when at its bottom.
+    fn index(&mut self) {
+        if self.cursor.row == self.bottom {
+            self.scroll_up(self.top, self.bottom, 1, true);
+        } else if self.cursor.row + 1 < self.rows {
+            self.cursor.row += 1;
+        }
+        self.cursor.pending_wrap = false;
+    }
+
+    /// Move up one line, scrolling the region when at its top.
+    fn reverse_index(&mut self) {
+        if self.cursor.row == self.top {
+            self.scroll_down(self.top, self.bottom, 1);
+        } else if self.cursor.row > 0 {
+            self.cursor.row -= 1;
+        }
+        self.cursor.pending_wrap = false;
+    }
+
+    fn carriage_return(&mut self) {
+        self.cursor.col = 0;
+        self.cursor.pending_wrap = false;
+    }
+
+    /// Absolute cursor addressing, honouring origin mode. `row` and `col`
+    /// count from 0.
+    fn move_to(&mut self, row: usize, col: usize) {
+        let (first, last) = if self.modes.origin {
+            (self.top, self.bottom)
+        } else {
+            (0, self.rows - 1)
+        };
+        self.cursor.row = first.saturating_add(row).min(last);
+        self.cursor.col = col.min(self.cols - 1);
+        self.cursor.pending_wrap = false;
+    }
+
+    fn move_up(&mut self, count: usize) {
+        let limit = if self.cursor.row >= self.top {
+            self.top
+        } else {
+            0
+        };
+        self.cursor.row = self.cursor.row.saturating_sub(count).max(limit);
+        self.cursor.pending_wrap = false;
+    }
+
+    fn move_down(&mut self, count: usize) {
+        let limit = if self.cursor.row <= self.bottom {
+            self.bottom
+        } else {
+            self.rows - 1
+        };
+        self.cursor.row = self.cursor.row.saturating_add(count).min(limit);
+        self.cursor.pending_wrap = false;
+    }
+
+    fn move_right(&mut self, count: usize) {
+        self.cursor.col = self.cursor.col.saturating_add(count).min(self.cols - 1);
+        self.cursor.pending_wrap = false;
+    }
+
+    fn move_left(&mut self, count: usize) {
+        self.cursor.col = self.cursor.col.saturating_sub(count);
+        self.cursor.pending_wrap = false;
+    }
+
+    fn tab_forward(&mut self, count: usize) {
+        for _ in 0..count {
+            let next = (self.cursor.col + 1..self.cols).find(|&col| self.tab_stops[col]);
+            self.cursor.col = next.unwrap_or(self.cols - 1);
+        }
+    }
+
+    fn tab_backward(&mut self, count: usize) {
+        for _ in 0..count {
+            let previous = (0..self.cursor.col).rev().find(|&col| self.tab_stops[col]);
+            self.cursor.col = previous.unwrap_or(0);
+        }
+        self.cursor.pending_wrap = false;
+    }
+
+    /// Erase columns `from..to` of `row` to blanks in the current background.
+    fn erase(&mut self, row: usize, from: usize, to: usize) {
+        let blank = self.blank_cell();
+        let to = to.min(self.cols);
+        let line = &mut self.grid[row];
+        for cell in &mut line.cells[from.min(to)..to] {
+            *cell = blank.clone();
+        }
+        if to == self.cols {
+            line.wrapped = false;
+        }
+        line.fix_wide();
+    }
+
+    fn erase_rows(&mut self, from: usize, to: usize) {
+        for row in from..to.min(self.rows) {
+            self.grid[row] = self.blank_row();
+        }
+    }
+
+    fn erase_in_display(&mut self, mode: u16) {
+        let Cursor { row, col, .. } = self.cursor;
+        match mode {
+            0 => {
+                self.erase(row, col, self.cols);
+                self.erase_rows(row + 1, self.rows);
+            }
+            1 => {
+                self.erase_rows(0, row);
+                self.erase(row, 0, col + 1);
+            }
+            2 => self.erase_rows(0, self.rows),
+            3 => self.scrollback.clear(),
+            _ => return,
+        }
+        self.cursor.pending_wrap = false;
+    }
+
+    fn erase_in_line(&mut self, mode: u16) {
+        let Cursor { row, col, .. } = self.cursor;
+        match mode {
+            0 => self.erase(row, col, self.cols),
+            1 => self.erase(row, 0, col + 1),
+            2 => self.erase(row, 0, self.cols),
+            _ => return,
+        }
+        self.cursor.pending_wrap = false;
+    }
+
+    fn insert_blanks(&mut self, count: usize) {
+        let Cursor { row, col, .. } = self.cursor;
+        let count = count.min(self.cols - col);
+        let blank = self.blank_cell();
+        let line = &mut self.grid[row];
+        line.cells[col..].rotate_right(count);
+        for cell in &mut line.cells[col..col + count] {
+            *cell = blank.clone();
+        }
+        line.wrapped = false;
+        line.fix_wide();
+        self.cursor.pending_wrap = false;
+    }
+
+    fn delete_chars(&mut self, count: usize) {
+        let Cursor { row, col, .. } = self.cursor;
+        let count = count.min(self.cols - col);
+        let blank = self.blank_cell();
+        let cols = self.cols;
+        let line = &mut self.grid[row];
+        line.cells[col..].rotate_left(count);
+        for cell in &mut line.cells[cols - count..] {
+            *cell = blank.clone();
+        }
+        line.wrapped = false;
+        line.fix_wide();
+        self.cursor.pending_wrap = false;
+    }
+
+    fn in_scroll_region(&self) -> bool {
+        (self.top..=self.bottom).contains(&self.cursor.row)
+    }
+
+    fn set_scroll_region(&mut self, top: usize, bottom: usize) {
+        // Parameters count from 1; 0 means "default".
+        let top = top.max(1);
+        let bottom = if bottom == 0 { self.rows } else { bottom };
+        if top < bottom && bottom <= self.rows {
+            self.top = top - 1;
+            self.bottom = bottom - 1;
+            self.move_to(0, 0);
+        }
+    }
+
+    fn save_cursor(&mut self) {
+        self.saved[usize::from(self.alternate_active)] = Some(SavedCursor {
+            cursor: self.cursor,
+            pen: self.pen,
+            origin: self.modes.origin,
+            charsets: self.charsets,
+            active_charset: self.active_charset,
+        });
+    }
+
+    fn restore_cursor(&mut self) {
+        match self.saved[usize::from(self.alternate_active)] {
+            Some(saved) => {
+                self.cursor = saved.cursor;
+                self.pen = saved.pen;
+                self.modes.origin = saved.origin;
+                self.charsets = saved.charsets;
+                self.active_charset = saved.active_charset;
+            }
+            // With nothing saved, DECRC resets to the power-on state.
+            None => {
+                self.cursor = Cursor::default();
+                self.pen = Style::default();
+                self.modes.origin = false;
+                self.charsets = [Charset::Ascii; 2];
+                self.active_charset = 0;
+            }
+        }
+    }
+
+    fn set_alternate(&mut self, alternate: bool) {
+        if self.alternate_active != alternate {
+            std::mem::swap(&mut self.grid, &mut self.inactive);
+            self.alternate_active = alternate;
+            self.cursor.pending_wrap = false;
+        }
+    }
+
+    fn reset(&mut self) {
+        let mut fresh = Self::new(self.cols, self.rows);
+        fresh.ambiguous_wide = self.ambiguous_wide;
+        fresh.scrollback_limit = self.scrollback_limit;
+        fresh.bell_count = self.bell_count;
+        *self = fresh;
+    }
+
+    /// DECALN: fill the screen with `E` to check alignment.
+    fn alignment_test(&mut self) {
+        let cell = Cell::new('E', Style::default(), CellKind::Normal);
+        for row in &mut self.grid {
+            row.cells.fill(cell.clone());
+            row.wrapped = false;
+        }
+        self.top = 0;
+        self.bottom = self.rows - 1;
+        self.cursor = Cursor::default();
+    }
+
+    fn set_dec_mode(&mut self, mode: u16, on: bool) {
+        match mode {
+            1 => self.modes.application_cursor_keys = on,
+            5 => self.modes.reverse_video = on,
+            6 => {
+                self.modes.origin = on;
+                self.move_to(0, 0);
+            }
+            7 => {
+                self.modes.autowrap = on;
+                if !on {
+                    self.cursor.pending_wrap = false;
+                }
+            }
+            9 => self.modes.mouse_x10 = on,
+            12 => self.modes.cursor_blink = on,
+            25 => self.modes.cursor_visible = on,
+            47 => self.set_alternate(on),
+            1047 => {
+                if !on && self.alternate_active {
+                    self.erase_rows(0, self.rows);
+                }
+                self.set_alternate(on);
+            }
+            1048 => {
+                if on {
+                    self.save_cursor();
+                } else {
+                    self.restore_cursor();
+                }
+            }
+            1049 => {
+                if on {
+                    self.save_cursor();
+                    self.set_alternate(true);
+                    self.erase_rows(0, self.rows);
+                } else {
+                    self.set_alternate(false);
+                    self.restore_cursor();
+                }
+            }
+            1000 => self.modes.mouse_normal = on,
+            1002 => self.modes.mouse_button_event = on,
+            1003 => self.modes.mouse_any_event = on,
+            1004 => self.modes.focus_events = on,
+            1006 => self.modes.mouse_sgr = on,
+            1007 => self.modes.alternate_scroll = on,
+            2004 => self.modes.bracketed_paste = on,
+            2026 => self.modes.synchronized_output = on,
+            _ => {}
+        }
+    }
+
+    fn set_ansi_mode(&mut self, mode: u16, on: bool) {
+        match mode {
+            4 => self.modes.insert = on,
+            20 => self.modes.linefeed_newline = on,
+            _ => {}
+        }
+    }
+
+    // --- Printing ----------------------------------------------------------
+
+    fn map_charset(&self, c: char) -> char {
+        if self.charsets[self.active_charset] != Charset::DecGraphics {
+            return c;
+        }
+        match c {
+            '_' => ' ',
+            '`' => '◆',
+            'a' => '▒',
+            'b' => '␉',
+            'c' => '␌',
+            'd' => '␍',
+            'e' => '␊',
+            'f' => '°',
+            'g' => '±',
+            'h' => '␤',
+            'i' => '␋',
+            'j' => '┘',
+            'k' => '┐',
+            'l' => '┌',
+            'm' => '└',
+            'n' => '┼',
+            'o' => '⎺',
+            'p' => '⎻',
+            'q' => '─',
+            'r' => '⎼',
+            's' => '⎽',
+            't' => '├',
+            'u' => '┤',
+            'v' => '┴',
+            'w' => '┬',
+            'x' => '│',
+            'y' => '≤',
+            'z' => '≥',
+            '{' => 'π',
+            '|' => '≠',
+            '}' => '£',
+            '~' => '·',
+            other => other,
+        }
+    }
+
+    /// The cell holding the character before the cursor: the one a combining
+    /// character attaches to.
+    fn previous_cell(&self) -> Option<(usize, usize)> {
+        let row = self.cursor.row;
+        let mut col = if self.cursor.pending_wrap {
+            self.cursor.col
+        } else {
+            self.cursor.col.checked_sub(1)?
+        };
+        if self.grid[row].cells[col].kind == CellKind::WideSpacer {
+            col = col.checked_sub(1)?;
+        }
+        Some((row, col))
+    }
+
+    /// Make the one-cell character at `(row, col)` two cells wide, if the
+    /// cursor sits directly after it and there is a column to grow into.
+    fn widen(&mut self, row: usize, col: usize) {
+        let cursor = self.cursor;
+        if cursor.pending_wrap || cursor.row != row || cursor.col != col + 1 {
+            return;
+        }
+        let style = self.grid[row].cells[col].style;
+        let line = &mut self.grid[row];
+        line.cells[col].kind = CellKind::Wide;
+        line.cells[col + 1] = Cell::new(' ', style, CellKind::WideSpacer);
+        line.fix_wide();
+        self.advance(2, col);
+    }
+
+    /// Make the two-cell character at `(row, col)` one cell wide, if the
+    /// cursor sits directly after it.
+    fn narrow(&mut self, row: usize, col: usize) {
+        let cursor = self.cursor;
+        let directly_after = cursor.row == row
+            && ((!cursor.pending_wrap && cursor.col == col + 2)
+                || (cursor.pending_wrap && cursor.col == col + 1));
+        if !directly_after {
+            return;
+        }
+        let style = self.grid[row].cells[col].style;
+        let line = &mut self.grid[row];
+        line.cells[col].kind = CellKind::Normal;
+        line.cells[col + 1] = Cell::new(' ', style, CellKind::Normal);
+        self.cursor.col = col + 1;
+        self.cursor.pending_wrap = false;
+    }
+
+    /// Place the cursor after a character of `width` cells written at `col`.
+    fn advance(&mut self, width: usize, col: usize) {
+        if col + width >= self.cols {
+            self.cursor.col = self.cols - 1;
+            self.cursor.pending_wrap = self.modes.autowrap;
+        } else {
+            self.cursor.col = col + width;
+        }
+    }
+
+    /// A zero-width character: it joins the character before the cursor.
+    fn attach(&mut self, c: char) {
+        let Some((row, col)) = self.previous_cell() else {
+            return;
+        };
+        let cell = &mut self.grid[row].cells[col];
+        if cell.is_blank() || !cell.push_extra(c) {
+            return;
+        }
+        let (base, kind, first) = (cell.base(), cell.kind, cell.extra().chars().count() == 1);
+        // A variation selector directly after a character that has
+        // registered variation sequences changes its width.
+        if first && is_variation_base(base) {
+            if c == VS16 && kind == CellKind::Normal {
+                self.widen(row, col);
+            } else if c == VS15 && kind == CellKind::Wide {
+                self.narrow(row, col);
+            }
+        }
+    }
+
+    /// Try to add a visible character to the previous cell's grapheme
+    /// cluster: the second half of a flag, an emoji after a joiner, a skin
+    /// tone, a spacing vowel sign. Returns whether it joined.
+    fn join(&mut self, c: char) -> bool {
+        let Some((row, col)) = self.previous_cell() else {
+            return false;
+        };
+        let cell = &self.grid[row].cells[col];
+        if cell.is_blank() {
+            return false;
+        }
+        let mut text = cell.text();
+        text.push(c);
+        if text.graphemes(true).count() != 1 {
+            return false;
+        }
+        let (base, kind) = (cell.base(), cell.kind);
+        if !self.grid[row].cells[col].push_extra(c) {
+            // The cluster is full. The character still belongs to it, so it
+            // is dropped rather than printed on its own.
+            return true;
+        }
+        let regional = |c: char| ('\u{1F1E6}'..='\u{1F1FF}').contains(&c);
+        if regional(base) && regional(c) && kind == CellKind::Normal {
+            self.widen(row, col);
+        }
+        true
+    }
+
+    /// Write a character of `width` cells (1 or 2) at the cursor.
+    fn put(&mut self, c: char, width: usize) {
+        if self.cursor.pending_wrap {
+            self.grid[self.cursor.row].wrapped = true;
+            self.index();
+            self.cursor.col = 0;
+        }
+        if width == 2 {
+            if self.cols < 2 {
+                return;
+            }
+            if self.cursor.col == self.cols - 1 {
+                // A wide character does not fit in the last column.
+                if !self.modes.autowrap {
+                    return;
+                }
+                let row = self.cursor.row;
+                self.erase(row, self.cols - 1, self.cols);
+                self.grid[row].wrapped = true;
+                self.index();
+                self.cursor.col = 0;
+            }
+        }
+
+        let Cursor { row, col, .. } = self.cursor;
+        if self.modes.insert {
+            self.insert_blanks(width);
+        }
+        let pen = self.pen;
+        let line = &mut self.grid[row];
+        if width == 2 {
+            line.cells[col] = Cell::new(c, pen, CellKind::Wide);
+            line.cells[col + 1] = Cell::new(' ', pen, CellKind::WideSpacer);
+        } else {
+            line.cells[col] = Cell::new(c, pen, CellKind::Normal);
+        }
+        // Overwriting half of a wide character blanks the other half.
+        let start = col.saturating_sub(1);
+        let end = (col + width + 1).min(self.cols);
+        let needs_fix = line.cells[start..end]
+            .iter()
+            .any(|cell| cell.kind != CellKind::Normal);
+        if needs_fix {
+            line.fix_wide();
+        }
+        self.advance(width, col);
+    }
+
+    fn print_char(&mut self, c: char) {
+        let class = width_class(c);
+        if !c.is_ascii() {
+            if class == WidthClass::Zero {
+                self.attach(c);
+                return;
+            }
+            if self.joinable && self.join(c) {
+                return;
+            }
+        }
+        self.put(c, usize::from(class.cells(self.ambiguous_wide)));
+        self.last_printed = Some(c);
+    }
+}
+
+fn count(params: &Params, index: usize) -> usize {
+    usize::from(params.get_or(index, 1))
+}
+
+impl Perform for Screen {
+    fn print(&mut self, c: char) {
+        let c = self.map_charset(c);
+        self.print_char(c);
+        self.joinable = true;
+    }
+
+    fn execute(&mut self, byte: u8) {
+        self.joinable = false;
+        match byte {
+            0x07 => self.bell_count = self.bell_count.saturating_add(1),
+            0x08 => self.move_left(1),
+            0x09 => self.tab_forward(1),
+            0x0A..=0x0C => {
+                self.index();
+                if self.modes.linefeed_newline {
+                    self.carriage_return();
+                }
+            }
+            0x0D => self.carriage_return(),
+            0x0E => self.active_charset = 1,
+            0x0F => self.active_charset = 0,
+            _ => {}
+        }
+    }
+
+    fn esc_dispatch(&mut self, intermediates: &[u8], ignore: bool, byte: u8) {
+        self.joinable = false;
+        if ignore {
+            return;
+        }
+        match (intermediates, byte) {
+            (b"", b'7') => self.save_cursor(),
+            (b"", b'8') => self.restore_cursor(),
+            (b"", b'D') => self.index(),
+            (b"", b'E') => {
+                self.index();
+                self.carriage_return();
+            }
+            (b"", b'M') => self.reverse_index(),
+            (b"", b'H') => self.tab_stops[self.cursor.col] = true,
+            (b"", b'c') => self.reset(),
+            (b"", b'=') => self.modes.application_keypad = true,
+            (b"", b'>') => self.modes.application_keypad = false,
+            (b"#", b'8') => self.alignment_test(),
+            (b"(" | b")", _) => {
+                let slot = usize::from(intermediates == b")");
+                self.charsets[slot] = if byte == b'0' {
+                    Charset::DecGraphics
+                } else {
+                    Charset::Ascii
+                };
+            }
+            _ => {}
+        }
+    }
+
+    fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], ignore: bool, action: u8) {
+        self.joinable = false;
+        if ignore {
+            return;
+        }
+        match (intermediates, action) {
+            (b"", b'A') => self.move_up(count(params, 0)),
+            (b"", b'B' | b'e') => self.move_down(count(params, 0)),
+            (b"", b'C' | b'a') => self.move_right(count(params, 0)),
+            (b"", b'D') => self.move_left(count(params, 0)),
+            (b"", b'E') => {
+                self.move_down(count(params, 0));
+                self.carriage_return();
+            }
+            (b"", b'F') => {
+                self.move_up(count(params, 0));
+                self.carriage_return();
+            }
+            (b"", b'G' | b'`') => {
+                self.cursor.col = (count(params, 0) - 1).min(self.cols - 1);
+                self.cursor.pending_wrap = false;
+            }
+            (b"", b'H' | b'f') => self.move_to(count(params, 0) - 1, count(params, 1) - 1),
+            (b"", b'd') => {
+                let col = self.cursor.col;
+                self.move_to(count(params, 0) - 1, col);
+            }
+            (b"", b'I') => self.tab_forward(count(params, 0)),
+            (b"", b'Z') => self.tab_backward(count(params, 0)),
+            (b"", b'J') => self.erase_in_display(params.get_or(0, 0)),
+            (b"", b'K') => self.erase_in_line(params.get_or(0, 0)),
+            (b"", b'X') => {
+                let Cursor { row, col, .. } = self.cursor;
+                self.erase(row, col, col.saturating_add(count(params, 0)));
+                self.cursor.pending_wrap = false;
+            }
+            (b"", b'@') => self.insert_blanks(count(params, 0)),
+            (b"", b'P') => self.delete_chars(count(params, 0)),
+            (b"", b'L') => {
+                if self.in_scroll_region() {
+                    self.scroll_down(self.cursor.row, self.bottom, count(params, 0));
+                    self.carriage_return();
+                }
+            }
+            (b"", b'M') => {
+                if self.in_scroll_region() {
+                    self.scroll_up(self.cursor.row, self.bottom, count(params, 0), false);
+                    self.carriage_return();
+                }
+            }
+            (b"", b'S') => self.scroll_up(self.top, self.bottom, count(params, 0), true),
+            (b"", b'T') => self.scroll_down(self.top, self.bottom, count(params, 0)),
+            (b"", b'b') => {
+                if let Some(c) = self.last_printed {
+                    let width = usize::from(width_class(c).cells(self.ambiguous_wide));
+                    for _ in 0..count(params, 0) {
+                        self.put(c, width);
+                    }
+                }
+            }
+            (b"", b'g') => match params.get_or(0, 0) {
+                0 => self.tab_stops[self.cursor.col] = false,
+                3 => self.tab_stops.fill(false),
+                _ => {}
+            },
+            (b"", b'm') => sgr::apply(&mut self.pen, params),
+            (b"", b'r') => self.set_scroll_region(
+                usize::from(params.get_or(0, 0)),
+                usize::from(params.get_or(1, 0)),
+            ),
+            (b"", b's') => self.save_cursor(),
+            (b"", b'u') => self.restore_cursor(),
+            (b"", b'h' | b'l') => {
+                for &mode in params.flat() {
+                    self.set_ansi_mode(mode, action == b'h');
+                }
+            }
+            (b"?", b'h' | b'l') => {
+                for &mode in params.flat() {
+                    self.set_dec_mode(mode, action == b'h');
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn osc_dispatch(&mut self, data: &[u8], _bell_terminated: bool) {
+        self.joinable = false;
+        let (command, rest) = match data.iter().position(|&byte| byte == b';') {
+            Some(index) => (&data[..index], &data[index + 1..]),
+            None => (data, &[][..]),
+        };
+        if matches!(command, b"0" | b"2") {
+            let mut title = String::from_utf8_lossy(rest).into_owned();
+            // A title is shown in window chrome, so control characters have
+            // no business in it.
+            title.retain(|c| !c.is_control());
+            let mut end = title.len().min(MAX_TITLE_BYTES);
+            while !title.is_char_boundary(end) {
+                end -= 1;
+            }
+            title.truncate(end);
+            self.title = title;
+        }
+    }
+
+    fn hook(&mut self, _params: &Params, _intermediates: &[u8], _ignore: bool, _action: u8) {
+        self.joinable = false;
+    }
+}

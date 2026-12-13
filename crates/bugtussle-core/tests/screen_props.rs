@@ -1,0 +1,116 @@
+//! Property tests for the screen model.
+
+use bugtussle_core::Terminal;
+use proptest::prelude::*;
+
+/// Terminal output biased toward what exercises the screen: text, wide and
+/// combining characters, controls, and well-formed sequences with small
+/// parameters, mixed with raw noise.
+fn output() -> impl Strategy<Value = Vec<u8>> {
+    let text = prop::sample::select(vec![
+        "a", "b", "Z", " ", "日", "本", "🙂", "\u{301}", "\u{FE0F}", "\u{FE0E}", "\u{200D}", "🇺",
+        "🇸", "👍", "🏽", "☺", "⌚", "─", "é", "\u{1160}", "\u{9BE}",
+    ])
+    .prop_map(|s| s.as_bytes().to_vec());
+    let control =
+        prop::sample::select(b"\n\r\t\x08\x07\x0b\x0c\x0e\x0f".to_vec()).prop_map(|b| vec![b]);
+    let csi = (
+        prop::sample::select(vec!["", "?"]),
+        prop::collection::vec(0u16..12, 0..3),
+        prop::sample::select(b"ABCDEFGHIJKLMPSTXZ@`abdefghlmrsu".to_vec()),
+    )
+        .prop_map(|(prefix, params, action)| {
+            let params: Vec<String> = params.iter().map(u16::to_string).collect();
+            format!("\x1b[{prefix}{}{}", params.join(";"), char::from(action)).into_bytes()
+        });
+    let modes = prop::sample::select(vec![
+        "\x1b[?6h",
+        "\x1b[?6l",
+        "\x1b[?7h",
+        "\x1b[?7l",
+        "\x1b[4h",
+        "\x1b[4l",
+        "\x1b[20h",
+        "\x1b[?1049h",
+        "\x1b[?1049l",
+        "\x1b[?47h",
+        "\x1b[?47l",
+        "\x1b[?1047h",
+        "\x1b[?1047l",
+        "\x1b[2;4r",
+        "\x1b[r",
+        "\x1b7",
+        "\x1b8",
+        "\x1bD",
+        "\x1bE",
+        "\x1bM",
+        "\x1bH",
+        "\x1bc",
+        "\x1b#8",
+        "\x1b(0",
+        "\x1b(B",
+        "\x1b)0",
+        "\x1b[38;5;1m",
+        "\x1b[48:2::1:2:3m",
+        "\x1b[m",
+        "\x1b[3g",
+        "\x1b]2;title\x07",
+    ])
+    .prop_map(|s| s.as_bytes().to_vec());
+    let noise = prop::collection::vec(any::<u8>(), 1..6);
+    let piece = prop_oneof![6 => text, 2 => control, 4 => csi, 2 => modes, 1 => noise];
+    prop::collection::vec(piece, 0..120).prop_map(|pieces| pieces.concat())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(1500))]
+
+    /// No output panics the screen or leaves it inconsistent, at any size
+    /// including the degenerate ones.
+    #[test]
+    fn any_output_keeps_the_screen_consistent(
+        cols in 1usize..14,
+        rows in 1usize..7,
+        limit in 0usize..5,
+        bytes in output(),
+    ) {
+        let mut term = Terminal::new(cols, rows);
+        term.screen_mut().set_scrollback_limit(limit);
+        for chunk in bytes.chunks(7) {
+            term.advance(chunk);
+            if let Err(problem) = term.screen().check_invariants() {
+                return Err(TestCaseError::fail(problem));
+            }
+        }
+        prop_assert_eq!(term.screen().cols(), cols);
+        prop_assert_eq!(term.screen().rows(), rows);
+    }
+
+    /// How the output is split into reads never changes the screen.
+    #[test]
+    fn chunking_never_changes_the_screen(
+        cols in 1usize..14,
+        rows in 1usize..7,
+        bytes in output(),
+        size in 1usize..9,
+    ) {
+        let mut whole = Terminal::new(cols, rows);
+        whole.advance(&bytes);
+        let mut pieces = Terminal::new(cols, rows);
+        for chunk in bytes.chunks(size) {
+            pieces.advance(chunk);
+        }
+        prop_assert_eq!(whole.screen().lines(), pieces.screen().lines());
+        prop_assert_eq!(whole.screen().cursor(), pieces.screen().cursor());
+        prop_assert_eq!(whole.screen().pen(), pieces.screen().pen());
+    }
+
+    /// Plain ASCII text on a wide enough screen appears exactly as sent.
+    #[test]
+    fn plain_text_round_trips(text in "[a-zA-Z0-9 .,]{0,40}") {
+        let mut term = Terminal::new(60, 2);
+        term.advance(text.as_bytes());
+        prop_assert_eq!(&term.screen().lines()[0], text.trim_end_matches(' '));
+        prop_assert_eq!(term.screen().cursor().col, text.len());
+    }
+}

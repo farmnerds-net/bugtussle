@@ -7,11 +7,16 @@
 //! other projects. CI enforces that rule by checking this crate's dependency
 //! tree against `allowed-deps.txt` (see `scripts/check-deps.sh`).
 //!
-//! Milestone T1, in progress: the [`parser`] and the character [`width`]
-//! table are here; the screen model and scrollback follow.
+//! Milestone T1, in progress: the [`parser`], the character [`width`] table
+//! and the [`screen`] model are here. Resizing with reflow and the reports a
+//! terminal sends back to programs follow.
 
 pub mod parser;
+pub mod screen;
+pub mod term;
 pub mod width;
+
+pub use term::Terminal;
 
 /// The crate version, as recorded in the workspace manifest.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
