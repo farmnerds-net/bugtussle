@@ -1,0 +1,80 @@
+name: Bench
+
+# The performance gate. Timings on shared hosted runners are too noisy to
+# gate on, so this counts instructions with callgrind: the same code and
+# input give the same count on every run. The commit is measured next to its
+# base (the target branch for a pull request, the previous commit for a push
+# to main) in the same job, on the same machine, with the same toolchain.
+#
+# A workload that needs over 5% more instructions than at the base fails the
+# job, unless the change accepts it with a reason in docs/DECISIONS.md. See
+# scripts/bench.sh.
+#
+# Wall-clock numbers come from the BugTussle VM and from J.D.'s machines,
+# never from here; this job only checks that those benchmarks still run.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  instructions:
+    name: benchmarks (instruction counts)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Depth 2 brings the base along: for a pull request the checked-out
+      # commit is the merge into the target branch, whose first parent is the
+      # target branch; for a push to main it is the previous commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Install the pinned toolchain and valgrind
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          echo "RUSTC_VERSION=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_ENV"
+          sudo apt-get update -q
+          sudo apt-get install -y -q valgrind
+          valgrind --version
+
+      - name: Cache Cargo registry and build output
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: cargo-bench-${{ runner.os }}-${{ env.RUSTC_VERSION }}-${{ hashFiles('Cargo.lock') }}
+
+      - name: Check out the base commit beside this one
+        run: |
+          git log --oneline -1 HEAD^1
+          git worktree add --detach ../base HEAD^1
+
+      - name: Count instructions at the base commit
+        run: scripts/bench.sh measure --dir ../base "$RUNNER_TEMP/base.tsv"
+
+      - name: Count instructions at this commit
+        run: scripts/bench.sh measure "$RUNNER_TEMP/head.tsv"
+
+      - name: Compare
+        run: |
+          scripts/bench.sh accepted HEAD^1 HEAD | tee "$RUNNER_TEMP/accepted.txt"
+          scripts/bench.sh compare "$RUNNER_TEMP/base.tsv" "$RUNNER_TEMP/head.tsv" "$RUNNER_TEMP/accepted.txt"
+
+      - name: Wall-clock benchmarks still run
+        run: cargo bench --locked -p bugtussle-harness --bench wallclock -- --test

@@ -4,6 +4,75 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T1, benchmarks)
+
+- **CI gates on instruction counts, not on timings**, as the spec's
+  "noise-proof benchmarks" asks. `scripts/bench.sh` runs each workload under
+  callgrind twice, once doing the work and once only preparing it, and
+  reports the difference. Measured here: two runs of the same binary gave
+  the same count to the instruction, and the same source built in another
+  directory, as CI builds the base commit, differed by at most 0.006%.
+- **The harness is a script around callgrind, not a benchmarking crate.**
+  `gungraun` 0.20.1 (the crate formerly called `iai-callgrind`) was the
+  alternative. It needs a separately installed runner binary whose version
+  must match the library's, and the gate needs its own logic anyway: measure
+  the base commit beside the change, and let a regression through only when
+  the change says why. The script is about 150 lines and depends on
+  valgrind alone. If T5 needs per-function profiles or cache simulation,
+  this is the decision to revisit.
+- **Each change is measured next to its base in the same job**: the target
+  branch for a pull request, the previous commit for a push to `main`. Same
+  machine, same toolchain, same valgrind, so the counts are comparable
+  without storing a baseline anywhere.
+- **The limit is the spec's 5%, per workload.** A workload over the limit, or
+  one that disappears, fails the job. To accept a regression, the same
+  change adds a line to this file with the reason and the marker
+  `bench-accept:` followed by the workload's name. Only lines added by that
+  change count, so an acceptance cannot be reused later.
+- **A slow creep of small regressions passes this gate.** Five changes of 4%
+  each are 22%. The answer is the absolute numbers: every milestone report
+  prints them next to the previous milestone's, and T5 sets budgets on them.
+- **Thirteen workloads** in `bugtussle-harness::workload`: four for the
+  parser alone, eight for parser and screen together (plain, coloured,
+  Unicode and long-line scrolling; dense coloured cells; cursor motion;
+  scrolling inside a region; a full-screen repaint on the alternate screen)
+  and one for resize with reflow. Each is about 256 KiB generated from a
+  fixed seed, on a 120 by 40 screen. The scenario names follow the ones
+  terminal benchmarks commonly use; the generators are our own. A test pins
+  each stream's hash, because changing a workload makes the numbers before
+  and after incomparable. Changing one needs a note here.
+- **Checked by planting a slowdown**: one wasted operation per input byte in
+  the parser. The gate failed ten of the thirteen workloads, from +5.3% to
+  +33%. The other three (+0.0% to +4.3%) spend so much per byte elsewhere
+  that one operation is under the limit.
+- **Wall-clock benchmarks use `criterion` 0.8.2** (dev-dependency of the
+  harness, default features off: no plots, no thread pool), over the same
+  workloads. CI runs them once each to prove they work and reads no number
+  from them. Official timings come from the BugTussle VM, per the spec.
+- **First numbers** (instructions for the whole workload, and per input
+  byte), at this change:
+
+  | Workload | Instructions | Per byte |
+  | --- | ---: | ---: |
+  | `parser/plain` | 5,491,250 | 20.9 |
+  | `parser/sgr` | 9,701,363 | 37.0 |
+  | `parser/utf8` | 8,371,913 | 31.9 |
+  | `parser/osc` | 8,676,938 | 33.1 |
+  | `screen/plain_scroll` | 49,157,223 | 187.5 |
+  | `screen/sgr_scroll` | 29,347,989 | 111.9 |
+  | `screen/unicode_scroll` | 113,535,729 | 432.9 |
+  | `screen/long_lines` | 47,908,150 | 182.5 |
+  | `screen/dense_cells` | 19,317,649 | 66.6 |
+  | `screen/cursor_motion` | 20,087,488 | 76.6 |
+  | `screen/scroll_region` | 61,212,843 | 233.5 |
+  | `screen/alt_repaint` | 36,123,422 | 136.2 |
+  | `screen/resize_reflow` | 356,471,868 | 1358.8 |
+
+  Nothing has been optimised yet; that is T5. What stands out already:
+  plain scrolling text costs nine times what parsing it does, Unicode text
+  costs more than twice plain text again, and reflow is the most expensive thing the
+  core does. The reflow cost was already an open item for T5.
+
 ## 2026-12-13 (T1, fuzzing)
 
 - **Two fuzz targets** in `fuzz/`, a crate outside the main workspace because

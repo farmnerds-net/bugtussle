@@ -12,9 +12,22 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[lib]
+# The only benchmarks are the criterion ones in benches/. Without this,
+# `cargo bench` would also start the built-in harness for the library, which
+# does not understand criterion's arguments.
+bench = false
+
+[[bench]]
+name = "wallclock"
+harness = false
+
 [dependencies]
 bugtussle-core = { path = "../bugtussle-core" }
 
 [dev-dependencies]
 alacritty_terminal = "0.26.0"
+# Wall-clock benchmarks. Plots and the thread pool are left out: the numbers
+# are read from the terminal, and fewer crates build.
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 proptest = "1.12.0"
