@@ -24,6 +24,8 @@ harness = false
 
 [dependencies]
 bugtussle-core = { path = "../bugtussle-core" }
+bugtussle-pty = { path = "../bugtussle-pty" }
+thiserror = "2.0.21"
 
 [dev-dependencies]
 alacritty_terminal = "0.26.0"

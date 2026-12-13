@@ -1,7 +1,7 @@
 //! The BugTussle test harness: the machinery that decides whether the
 //! terminal is correct.
 //!
-//! It drives the core directly, with no window, PTY or clock.
+//! Most of it drives the core directly, with no window, PTY or clock.
 //!
 //! - [`golden`]: golden screens. A byte stream goes in, an exact, reviewable
 //!   text snapshot of the screen comes out and is compared with a stored one.
@@ -9,9 +9,13 @@
 //! - [`workload`]: benchmark workloads, shared by the instruction-count and
 //!   wall-clock benchmark runners.
 //!
+//! - [`session`]: a real program on a real pseudo-terminal, shown on the
+//!   core with no window. The driver behind the real-app scripts and the
+//!   conformance suites.
+//!
 //! The differential tests against `alacritty_terminal` live in
-//! `tests/differential.rs`. The real-app driver and recorded-session replay
-//! arrive in T2.
+//! `tests/differential.rs`. Recorded-session replay arrives later in T2.
 
 pub mod golden;
+pub mod session;
 pub mod workload;
