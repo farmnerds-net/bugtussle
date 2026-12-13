@@ -1,0 +1,12 @@
+size 20x2
+cursor 0,0
+pen default
+region 0-1
+modes default
+tabs 8,16
+title "one"
+icon "uno"
+replies \e]ltwo\e\\\e]Luno\e\\\e]lone\e\\\e]Luno\e\\
+--- screen
+|                    |
+|                    |

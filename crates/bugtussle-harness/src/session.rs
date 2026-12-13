@@ -16,6 +16,7 @@ use std::process::ExitStatus;
 use std::time::{Duration, Instant};
 
 use bugtussle_core::Terminal;
+use bugtussle_core::screen::{Dimension, Fullscreen, Maximize, WindowInfo, WindowRequest};
 use bugtussle_pty::{Command, Output, Pty, Size};
 
 use crate::golden::snapshot;
@@ -46,11 +47,86 @@ pub enum SessionError {
     },
 }
 
+/// The window a session pretends to have once it is given one: enough of a
+/// window for programs to move, resize and ask about. There are no pixels
+/// behind it; the numbers are bookkeeping, kept the way an application
+/// with a real window would keep them.
+///
+/// The text area is always a whole number of cells. The window is the text
+/// area plus a frame, on a screen of fixed size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ModelWindow {
+    /// One cell in pixels: width, height.
+    pub cell: (u16, u16),
+    /// The frame around the text area in pixels: at each side, and above
+    /// (below there is as much as at the sides).
+    pub frame: (u16, u16),
+    /// The screen in pixels: width, height.
+    pub screen: (u16, u16),
+    /// The window's corner on the screen.
+    pub position: (u16, u16),
+    /// Whether the window is shrunk to its icon.
+    pub iconified: bool,
+    /// The size in cells to go back to when a maximised or full-screen
+    /// window is restored: columns, rows.
+    restore: Option<(u16, u16)>,
+}
+
+impl Default for ModelWindow {
+    fn default() -> Self {
+        Self {
+            cell: (10, 20),
+            frame: (4, 24),
+            screen: (1920, 1080),
+            position: (100, 100),
+            iconified: false,
+            restore: None,
+        }
+    }
+}
+
+impl ModelWindow {
+    /// The most columns and rows the screen has room for.
+    fn largest(&self) -> (u16, u16) {
+        let fit = |screen: u16, cell: u16| (screen / cell.max(1)).max(1);
+        (
+            fit(self.screen.0, self.cell.0),
+            fit(self.screen.1, self.cell.1),
+        )
+    }
+
+    /// What the core is told about the window at a given size in cells.
+    fn info(&self, cols: u16, rows: u16) -> WindowInfo {
+        let text = (
+            cols.saturating_mul(self.cell.0),
+            rows.saturating_mul(self.cell.1),
+        );
+        let (side, top) = self.frame;
+        WindowInfo {
+            iconified: self.iconified,
+            position: self.position,
+            text_position: (
+                self.position.0.saturating_add(side),
+                self.position.1.saturating_add(top),
+            ),
+            window_size: (
+                text.0.saturating_add(side.saturating_mul(2)),
+                text.1.saturating_add(top).saturating_add(side),
+            ),
+            text_size: text,
+            screen_size: self.screen,
+            cell_size: self.cell,
+        }
+    }
+}
+
 /// A program on a pseudo-terminal, connected to a terminal core.
 #[derive(Debug)]
 pub struct Session {
     pty: Pty,
     terminal: Terminal,
+    /// The pretend window, when the session has been given one.
+    window: Option<ModelWindow>,
     /// Whether the program's side of the pseudo-terminal has closed.
     ended: bool,
     /// Bytes received from the program so far.
@@ -67,6 +143,7 @@ impl Session {
         Ok(Self {
             pty: Pty::spawn(command, Size::cells(cols, rows))?,
             terminal: Terminal::new(usize::from(cols), usize::from(rows)),
+            window: None,
             ended: false,
             received: 0,
         })
@@ -82,6 +159,106 @@ impl Session {
     /// The terminal, for settings a test wants changed.
     pub fn terminal_mut(&mut self) -> &mut Terminal {
         &mut self.terminal
+    }
+
+    /// Gives the session a window and lets programs operate it: from here
+    /// on the session plays the application, carrying out what programs
+    /// ask (resizing the terminal and telling the program, moving,
+    /// maximising, iconifying) and keeping the core informed, so that its
+    /// reports are true. Without this, window operations are refused, as
+    /// they are by default in the app.
+    pub fn open_window(&mut self, window: ModelWindow) {
+        self.window = Some(window);
+        self.terminal.screen_mut().set_window_ops(true);
+        self.tell_the_core();
+    }
+
+    /// The pretend window, if the session has one.
+    #[must_use]
+    pub fn window(&self) -> Option<&ModelWindow> {
+        self.window.as_ref()
+    }
+
+    fn size(&self) -> (u16, u16) {
+        let size = self.pty.size();
+        (size.cols, size.rows)
+    }
+
+    fn tell_the_core(&mut self) {
+        let (cols, rows) = self.size();
+        let info = self.window.map(|window| window.info(cols, rows));
+        self.terminal.screen_mut().set_window_info(info);
+    }
+
+    /// Carries out one thing a program asked of the window.
+    fn apply(&mut self, request: WindowRequest) -> Result<(), SessionError> {
+        let Some(mut window) = self.window else {
+            return Ok(());
+        };
+        let (cols, rows) = self.size();
+        let (most_cols, most_rows) = window.largest();
+        let mut target = (cols, rows);
+        match request {
+            WindowRequest::Iconify => window.iconified = true,
+            WindowRequest::Deiconify => window.iconified = false,
+            WindowRequest::Move { x, y } => window.position = (x, y),
+            WindowRequest::ResizeCells { rows: r, cols: c } => {
+                let pick = |asked: Dimension, now: u16, most: u16| match asked {
+                    Dimension::Keep => now,
+                    Dimension::Screen => most,
+                    Dimension::To(cells) => cells,
+                };
+                target = (pick(c, cols, most_cols), pick(r, rows, most_rows));
+            }
+            WindowRequest::ResizePixels { height, width } => {
+                let pick = |asked: Dimension, now: u16, most: u16, cell: u16| match asked {
+                    Dimension::Keep => now,
+                    Dimension::Screen => most,
+                    Dimension::To(pixels) => pixels / cell.max(1),
+                };
+                target = (
+                    pick(width, cols, most_cols, window.cell.0),
+                    pick(height, rows, most_rows, window.cell.1),
+                );
+            }
+            WindowRequest::Maximize(how) => {
+                target = match how {
+                    Maximize::Restore => window.restore.take().unwrap_or(target),
+                    Maximize::Both => (most_cols, most_rows),
+                    Maximize::Vertically => (cols, most_rows),
+                    Maximize::Horizontally => (most_cols, rows),
+                };
+                if how != Maximize::Restore && window.restore.is_none() {
+                    window.restore = Some((cols, rows));
+                }
+            }
+            WindowRequest::Fullscreen(how) => {
+                let enter = match how {
+                    Fullscreen::On => true,
+                    Fullscreen::Off => false,
+                    Fullscreen::Toggle => window.restore.is_none(),
+                };
+                if enter {
+                    if window.restore.is_none() {
+                        window.restore = Some((cols, rows));
+                    }
+                    target = (most_cols, most_rows);
+                } else {
+                    target = window.restore.take().unwrap_or(target);
+                }
+            }
+            // Nothing to show for these without a real window.
+            WindowRequest::Raise | WindowRequest::Lower | WindowRequest::Refresh => {}
+        }
+        self.window = Some(window);
+        // A window cannot be smaller than a cell or larger than the screen.
+        let target = (target.0.clamp(1, most_cols), target.1.clamp(1, most_rows));
+        if target == (cols, rows) {
+            self.tell_the_core();
+            Ok(())
+        } else {
+            self.resize(target.0, target.1)
+        }
     }
 
     /// The visible lines of the screen, trailing blanks trimmed.
@@ -125,6 +302,7 @@ impl Session {
     pub fn resize(&mut self, cols: u16, rows: u16) -> Result<(), SessionError> {
         self.pty.resize(Size::cells(cols, rows))?;
         self.terminal.resize(usize::from(cols), usize::from(rows));
+        self.tell_the_core();
         Ok(())
     }
 
@@ -143,7 +321,20 @@ impl Session {
         match self.pty.read(timeout) {
             Output::Data(bytes) => {
                 self.received += bytes.len() as u64;
-                self.terminal.advance(&bytes);
+                if self.window.is_some() {
+                    // A program may resize the window and ask for its size
+                    // in one breath. Every window operation ends in `t`,
+                    // so the output is shown up to each `t` and what was
+                    // asked is carried out before the rest is looked at.
+                    for piece in bytes.split_inclusive(|&byte| byte == b't') {
+                        self.terminal.advance(piece);
+                        for request in self.terminal.screen_mut().take_window_requests() {
+                            self.apply(request)?;
+                        }
+                    }
+                } else {
+                    self.terminal.advance(&bytes);
+                }
                 let replies = self.terminal.take_replies();
                 if !replies.is_empty() {
                     // A program may ask a question and exit without waiting

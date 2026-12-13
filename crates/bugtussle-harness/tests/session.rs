@@ -5,7 +5,8 @@
 
 use std::time::{Duration, Instant};
 
-use bugtussle_harness::session::{Session, SessionError};
+use bugtussle_core::screen::WindowInfo;
+use bugtussle_harness::session::{ModelWindow, Session, SessionError};
 use bugtussle_pty::Command;
 
 /// Long enough that a loaded CI machine never hits it by accident; tests that
@@ -193,4 +194,136 @@ fn a_program_that_cannot_be_started_is_an_error() {
         error,
         SessionError::Pty(bugtussle_pty::Error::Spawn { .. })
     ));
+}
+
+// --- The pretend window -----------------------------------------------------------
+
+/// A session with a window, running `script`. The script can wait for the
+/// size it asked for with `await_size ROWS COLS`.
+fn windowed(script: &str) -> Session {
+    let prelude = "await_size() { until [ \"$(stty size)\" = \"$1 $2\" ]; do sleep 0.02; done; }";
+    let mut session = sh(&format!("{prelude}; {script}"));
+    session.open_window(ModelWindow::default());
+    session
+}
+
+fn size(session: &Session) -> (usize, usize) {
+    let screen = session.terminal().screen();
+    (screen.cols(), screen.rows())
+}
+
+#[test]
+fn without_a_window_a_resize_request_is_ignored() {
+    let mut session = sh("printf '\\033[8;30;100t'; echo asked; read line");
+    session.wait_for_text("asked", PATIENCE).unwrap();
+    assert_eq!(size(&session), (80, 24));
+    assert!(session.window().is_none());
+}
+
+#[test]
+fn a_program_can_resize_the_window_in_cells() {
+    let mut session =
+        windowed("printf '\\033[8;30;100t'; await_size 30 100; echo resized; read line");
+    session.wait_for_text("resized", PATIENCE).unwrap();
+    assert_eq!(size(&session), (100, 30));
+    // The core was told, so its reports are true.
+    let info = session.terminal().screen().window_info().unwrap();
+    assert_eq!(info.text_size, (1000, 600));
+    assert_eq!(info.window_size, (1008, 628));
+}
+
+#[test]
+fn a_size_asked_for_right_after_a_resize_is_the_new_size() {
+    // Both sequences arrive in one write. The answer must be from after
+    // the resize, as it would be from a terminal that resizes at once.
+    let mut session = windowed(
+        "stty raw -echo; printf '\\033[8;30;100t\\033[18t'; \
+         reply=$(dd bs=1 count=11 2>/dev/null); stty sane; \
+         printf '\\n[%s]\\n' \"$(printf %s \"$reply\" | tr '\\033' E)\"; read line",
+    );
+    session.wait_for_text("]", PATIENCE).unwrap();
+    assert!(session.shows("[E[8;30;100t]"), "{:?}", session.lines());
+}
+
+#[test]
+fn parts_of_a_size_can_be_kept_or_taken_from_the_screen() {
+    // Rows left out: kept. Columns zero: as many as the screen holds,
+    // 1920 pixels of 10-pixel cells.
+    let mut session = windowed("printf '\\033[8;;0t'; await_size 24 192; echo wide; read line");
+    session.wait_for_text("wide", PATIENCE).unwrap();
+    assert_eq!(size(&session), (192, 24));
+}
+
+#[test]
+fn a_program_can_resize_the_window_in_pixels() {
+    // 415 pixels of 20-pixel rows is 20 rows and a bit; 905 of 10-pixel
+    // columns is 90 and a bit. The text area is whole cells.
+    let mut session =
+        windowed("printf '\\033[4;415;905t'; await_size 20 90; echo resized; read line");
+    session.wait_for_text("resized", PATIENCE).unwrap();
+    assert_eq!(size(&session), (90, 20));
+}
+
+#[test]
+fn a_request_larger_than_the_screen_stops_at_the_screen() {
+    let mut session = windowed("printf '\\033[8;999;999t'; await_size 54 192; echo big; read line");
+    session.wait_for_text("big", PATIENCE).unwrap();
+    assert_eq!(size(&session), (192, 54));
+}
+
+#[test]
+fn a_request_smaller_than_a_cell_stops_at_one_cell() {
+    // Five pixels is less than one cell either way. A terminal of no rows
+    // or columns cannot exist, and asking for one must not end the session.
+    let mut session = windowed("printf '\\033[4;5;5t'; await_size 1 1; printf x; read line");
+    session
+        .wait_for("one cell holding an x", PATIENCE, |terminal| {
+            terminal.screen().lines() == ["x"]
+        })
+        .unwrap();
+    assert_eq!(size(&session), (1, 1));
+}
+
+#[test]
+fn maximising_and_restoring_come_back_to_the_size_before() {
+    let mut session = windowed(
+        "printf '\\033[9;1t'; await_size 54 192; echo max; \
+         printf '\\033[9;0t'; await_size 24 80; echo back; \
+         printf '\\033[9;2t'; await_size 54 80; echo tall; \
+         printf '\\033[9;0t'; await_size 24 80; echo again; \
+         printf '\\033[9;3t'; await_size 24 192; echo broad; \
+         printf '\\033[10;0t'; await_size 24 80; echo left; \
+         printf '\\033[10;2t'; await_size 54 192; echo full; \
+         printf '\\033[10;2t'; await_size 24 80; echo toggled; read line",
+    );
+    for word in [
+        "max", "back", "tall", "again", "broad", "left", "full", "toggled",
+    ] {
+        session.wait_for_text(word, PATIENCE).unwrap();
+    }
+    assert_eq!(size(&session), (80, 24));
+}
+
+#[test]
+fn moving_and_iconifying_change_what_the_core_reports() {
+    let mut session = windowed(
+        "printf '\\033[3;7;9t\\033[2t'; echo moved; read line; printf '\\033[1t'; echo shown; read line",
+    );
+    session.wait_for_text("moved", PATIENCE).unwrap();
+    let info: WindowInfo = session.terminal().screen().window_info().unwrap();
+    assert_eq!(info.position, (7, 9));
+    assert_eq!(info.text_position, (11, 33));
+    assert!(info.iconified);
+    assert_eq!(session.window().unwrap().position, (7, 9));
+    session.send(b"\n").unwrap();
+    session.wait_for_text("shown", PATIENCE).unwrap();
+    assert!(!session.terminal().screen().window_info().unwrap().iconified);
+}
+
+#[test]
+fn a_resize_from_the_test_keeps_the_core_informed_too() {
+    let mut session = windowed("read line");
+    session.resize(120, 40).unwrap();
+    let info = session.terminal().screen().window_info().unwrap();
+    assert_eq!(info.text_size, (1200, 800));
 }

@@ -23,6 +23,7 @@ mod report;
 mod resize;
 mod sgr;
 mod shell;
+mod window;
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -41,6 +42,7 @@ pub use clipboard::{ClipboardRequest, ClipboardWrite, Selection};
 pub use palette::{Dynamic, Palette, Rgb, Theme};
 pub use report::MAX_PENDING_REPLY_BYTES;
 pub use shell::{MAX_WORKING_DIRECTORY_BYTES, Marks, WorkingDirectory};
+pub use window::{Dimension, Fullscreen, MAX_WINDOW_REQUESTS, Maximize, WindowInfo, WindowRequest};
 
 use crate::parser::{Params, Perform};
 use crate::width::{WidthClass, is_variation_base, width_class};
@@ -223,6 +225,9 @@ pub struct Screen {
     /// allows.
     clipboards: clipboard::Clipboards,
     checksums: checksum::Checksums,
+    /// What programs have asked of the window, what the application has
+    /// said about it, and the title stack.
+    window: window::Window,
 
     /// The cursor shape set by DECSCUSR: 0 is the default, 1 and 2 a block,
     /// 3 and 4 an underline, 5 and 6 a bar; odd values blink.
@@ -274,6 +279,7 @@ impl Screen {
             palette: Palette::default(),
             clipboards: clipboard::Clipboards::default(),
             checksums: checksum::Checksums::default(),
+            window: window::Window::default(),
             cursor_style: 0,
             replies: Vec::new(),
             dcs: report::Dcs::default(),
@@ -951,6 +957,7 @@ impl Screen {
         // to collect.
         fresh.clipboards = std::mem::take(&mut self.clipboards);
         fresh.checksums = self.checksums.after_reset();
+        fresh.window = std::mem::take(&mut self.window).after_reset();
         // Replies already owed to the program are still owed after a reset.
         fresh.replies = std::mem::take(&mut self.replies);
         *self = fresh;
@@ -1483,7 +1490,9 @@ impl Perform for Screen {
             (b"", b'c') => self.primary_attributes(params),
             (b">", b'c') => self.secondary_attributes(params),
             (b">", b'q') => self.report_version(params),
-            (b"", b't') => self.window_report(params),
+            (b"", b't') => self.window_op(params),
+            (b">", b't') => self.title_mode(params, true),
+            (b">", b'T') => self.title_mode(params, false),
             (b"*", b'y') => self.report_checksum(params),
             (b"#", b'y') => self.select_checksum_extension(params),
             (b"!", b'p') => self.soft_reset(),

@@ -1,0 +1,12 @@
+size 20x3
+cursor 0,0
+pen default
+region 0-2
+modes default
+tabs 8,16
+title "secret"
+replies \e[8;3;20t
+--- screen
+|                    |
+|                    |
+|                    |

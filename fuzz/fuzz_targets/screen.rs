@@ -14,7 +14,7 @@
 
 use bugtussle_core::Terminal;
 use bugtussle_core::parser::{Params, Parser, Perform};
-use bugtussle_core::screen::MAX_PENDING_REPLY_BYTES;
+use bugtussle_core::screen::{MAX_PENDING_REPLY_BYTES, MAX_WINDOW_REQUESTS, WindowInfo};
 use libfuzzer_sys::fuzz_target;
 
 const MAX_COLS: u8 = 48;
@@ -27,6 +27,7 @@ fn check(term: &Terminal, what: &str) {
     assert!(term.screen().replies().len() <= MAX_PENDING_REPLY_BYTES);
     // At most one write waits for each of the two clipboards.
     assert!(term.screen().pending_clipboard_writes().count() <= 2);
+    assert!(term.screen().pending_window_requests().len() <= MAX_WINDOW_REQUESTS);
 }
 
 /// Checks that the replies are whole control sequences and nothing else.
@@ -62,8 +63,10 @@ impl Perform for ReplyChecker {
     fn osc_dispatch(&mut self, data: &[u8], _bell_terminated: bool) {
         // An OSC reply ends the way its question did, so it may end in BEL.
         // The parser has already taken the terminator off; what is left
-        // must be plain text.
-        assert!(!self.in_string && data.iter().copied().all(printable));
+        // must be text with no control character in it. A reported title
+        // may hold any other character, so this is not limited to ASCII.
+        let text = std::str::from_utf8(data).expect("an OSC reply is UTF-8");
+        assert!(!self.in_string && !text.chars().any(char::is_control));
     }
 
     fn hook(&mut self, _params: &Params, _intermediates: &[u8], ignore: bool, _action: u8) {
@@ -106,6 +109,22 @@ fuzz_target!(|data: &[u8]| {
     // Likewise checksum reports, which read the screen back and are off by
     // default.
     term.screen_mut().set_checksum_reports(limit & 0x40 != 0);
+    // And window operations and title reports, with a window to report on.
+    // The window's numbers come from the input, zero-sized cells included.
+    if limit & 0x20 != 0 {
+        let screen = term.screen_mut();
+        screen.set_window_ops(true);
+        screen.set_title_reports(true);
+        screen.set_window_info(Some(WindowInfo {
+            iconified: limit & 0x10 != 0,
+            position: (u16::from(*cols), u16::from(*rows)),
+            text_position: (u16::from(*rows), u16::from(*cols)),
+            window_size: (u16::from(*cols) * 100, u16::from(*rows) * 100),
+            text_size: (u16::from(*cols) * 90, u16::from(*rows) * 90),
+            screen_size: (u16::from(*cols) * 257, u16::from(*rows) * 257),
+            cell_size: (u16::from(*cols % 16), u16::from(*rows % 32)),
+        }));
+    }
 
     let mut rest = script;
     while !rest.is_empty() {
@@ -130,6 +149,7 @@ fuzz_target!(|data: &[u8]| {
                 // Play the application: collect clipboard writes, and
                 // answer clipboard questions with whatever comes next in
                 // the input.
+                let _ = term.screen_mut().take_window_requests();
                 let _ = term.screen_mut().take_clipboard_writes();
                 for request in term.screen_mut().take_clipboard_requests() {
                     let answer = &tail[..tail.len().min(48)];

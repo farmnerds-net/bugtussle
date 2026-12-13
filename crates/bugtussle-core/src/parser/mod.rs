@@ -140,6 +140,8 @@ pub struct Parser {
     param_seen: bool,
     /// Whether the value being accumulated follows a colon.
     param_is_sub: bool,
+    /// Whether the value being accumulated has had a digit yet.
+    param_given: bool,
 
     intermediates: [u8; MAX_INTERMEDIATES],
     intermediate_len: usize,
@@ -173,6 +175,7 @@ impl Parser {
             param: 0,
             param_seen: false,
             param_is_sub: false,
+            param_given: false,
             intermediates: [0; MAX_INTERMEDIATES],
             intermediate_len: 0,
             ignoring: false,
@@ -454,6 +457,7 @@ impl Parser {
         self.param = 0;
         self.param_seen = false;
         self.param_is_sub = false;
+        self.param_given = false;
         self.intermediate_len = 0;
         self.ignoring = false;
     }
@@ -482,15 +486,20 @@ impl Parser {
             _ => {
                 let digit = u16::from(byte.wrapping_sub(b'0'));
                 self.param = self.param.saturating_mul(10).saturating_add(digit);
+                self.param_given = true;
             }
         }
     }
 
     fn push_param(&mut self) {
-        if !self.params.push(self.param, self.param_is_sub) {
+        if !self
+            .params
+            .push(self.param, self.param_is_sub, self.param_given)
+        {
             self.ignoring = true;
         }
         self.param = 0;
+        self.param_given = false;
     }
 
     /// Store the last parameter, which has no separator after it.

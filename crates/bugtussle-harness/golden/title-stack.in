@@ -1,0 +1,12 @@
+# The title stack: push both names, change them, push only the title,
+# change again, then pop both twice. The first pop finds the title on the
+# top level and takes the icon name from the level below; the second
+# restores the names from the start.
+size 20x2
+title reports
+---
+\e]2;one\a\e]1;uno\a\e[22t
+\e]2;two\a\e]1;dos\a\e[22;2t
+\e]2;three\a\e]1;tres\a
+\e[23t\e[21t\e[20t
+\e[23t\e[21t\e[20t

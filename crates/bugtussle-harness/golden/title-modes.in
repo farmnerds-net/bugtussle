@@ -1,0 +1,9 @@
+# XTSMTITLE: with mode 0 a title is given in hex, with mode 1 it is
+# reported in hex. "4869" is "Hi". The second title is not hex and is
+# ignored. Both modes are left on.
+size 20x2
+title reports
+---
+\e[>0t\e]2;4869\a\e[21t
+\e]2;nope\a
+\e[>1t\e[21t

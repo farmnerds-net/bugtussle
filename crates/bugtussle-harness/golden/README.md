@@ -27,6 +27,8 @@ Header lines, before the `---`:
 | `ambiguous wide` | Treat East Asian ambiguous characters as two cells |
 | `scrollback LINES` | Scrollback limit |
 | `checksum reports` | Answer checksum requests (DECRQCRA), refused by default |
+| `window ops` | Allow window operations, refused by default, with an 800x500 pixel window of 10x20 pixel cells at 30,40 on a 1920x1080 screen |
+| `title reports` | Answer title and icon-name reports, refused by default |
 
 After the `---` comes the input. Line breaks in the file are ignored, so long
 input can be split across lines; spaces are kept. Everything is literal UTF-8
@@ -56,6 +58,8 @@ title "t"                   only when a title is set
 icon "i"                    only when an icon name is set and differs from the title
 cwd host="box" path="/home" only when the shell has reported its directory
 bells 1                     only when the bell has rung
+title-modes 1               only when XTSMTITLE set a mode: 1 set in hex, 2 report in hex
+window-requests Iconify     only when window operations wait for the application
 checksum-extension 5        only when XTCHECKSUM selected a form other than DEC's
 cursor-style 2              only when DECSCUSR set a cursor shape
 link id=k http://x          only when a hyperlink is open: what the next character joins

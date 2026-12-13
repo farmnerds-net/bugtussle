@@ -1,0 +1,11 @@
+# With window operations allowed, what a program asks for waits for the
+# application: iconify, move, a pixel resize with the height left out, a
+# cell resize with zero columns (the screen's width), maximise, DECSLPP.
+# The reports are answered from the window the application described.
+# Titles still cannot be read back: that is a separate permission.
+size 20x3
+window ops
+---
+\e]2;secret\a
+\e[2t\e[3;5;6t\e[4;;200t\e[8;10;0t\e[9;1t\e[30t
+\e[11t\e[13t\e[13;2t\e[14t\e[14;2t\e[15t\e[16t\e[18t\e[19t\e[20t\e[21t

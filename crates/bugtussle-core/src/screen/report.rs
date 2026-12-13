@@ -162,14 +162,6 @@ impl Screen {
         }
     }
 
-    /// The text area size in cells, `CSI 18 t`. The other window reports
-    /// are not answered: several of them echo text.
-    pub(super) fn window_report(&mut self, params: &Params) {
-        if params.len() == 1 && params.get_or(0, 0) == 18 {
-            self.reply(&format!("\x1b[8;{};{}t", self.rows, self.cols));
-        }
-    }
-
     /// DECRQM, `CSI Ps $ p` and `CSI ? Ps $ p`.
     pub(super) fn request_mode(&mut self, params: &Params, private: bool) {
         let mode = params.get_or(0, 0);
