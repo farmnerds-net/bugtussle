@@ -1,0 +1,6 @@
+# Reverse wrap (?45): cursor-left goes back over a line autowrap continued
+# and no further. The 16 letters wrap once; 99 steps back from their end
+# stop at the "a", not on the "top" line above, and "X" replaces the "a".
+size 12x4
+---
+\e[?45htop\r\nabcdefghijklmnop\e[99DX

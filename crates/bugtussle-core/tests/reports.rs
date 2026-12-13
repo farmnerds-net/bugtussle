@@ -151,7 +151,8 @@ fn alternate_screen_modes_report_which_screen_is_showing() {
 fn ansi_mode_requests() {
     assert_eq!(replies("\x1b[4$p\x1b[4h\x1b[4$p"), "\x1b[4;2$y\x1b[4;1$y");
     assert_eq!(replies("\x1b[20$p"), "\x1b[20;2$y");
-    assert_eq!(replies("\x1b[2$p"), "\x1b[2;0$y");
+    // A number no standard gives a mode.
+    assert_eq!(replies("\x1b[6$p"), "\x1b[6;0$y");
 }
 
 // --- DECRQSS ---------------------------------------------------------------

@@ -1,0 +1,6 @@
+# Extended reverse wrap (?1045): backspace at the first column goes to the
+# end of the line above whatever is there, and from the top line of the
+# scrolling region to its bottom line.
+size 12x5
+---
+\e[?1045h\e[2;4r\e[3;1H\bA\e[2;1H\bB

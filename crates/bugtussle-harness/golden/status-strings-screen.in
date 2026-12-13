@@ -1,0 +1,6 @@
+# DECRQSS for lines per page (t) and per screen (*|), which are the rows
+# there are, and for the status line (DECSASD $}, DECSSDT $~): there is
+# none, so both answer 0 even after one was asked for.
+size 8x3
+---
+\e[1$}\e[2$~\eP$qt\e\\\eP$q*|\e\\\eP$q$}\e\\\eP$q$~\e\\

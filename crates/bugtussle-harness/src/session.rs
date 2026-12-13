@@ -367,10 +367,11 @@ impl Session {
                     // A program may resize the window and ask for its size
                     // in one breath. Everything that asks for a resize ends
                     // in `t` (a window operation), `h` or `l` (132-column
-                    // mode) or `c` (a full reset out of it), so the output
-                    // is shown up to each of those and what was asked is
-                    // carried out before the rest is looked at.
-                    for piece in bytes.split_inclusive(|byte| b"thlc".contains(byte)) {
+                    // mode), `c` (a full reset out of it) or `|` (lines
+                    // per screen), so the output is shown up to each of
+                    // those and what was asked is carried out before the
+                    // rest is looked at.
+                    for piece in bytes.split_inclusive(|byte| b"thlc|".contains(byte)) {
                         self.terminal.advance(piece);
                         for request in self.terminal.screen_mut().take_window_requests() {
                             self.apply(request)?;

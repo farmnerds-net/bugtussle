@@ -4,6 +4,60 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T2, mode reports, reverse wrap)
+
+- **DECRQM answers as xterm does for what BugTussle has or will never
+  have, and "not recognised" for what xterm has and BugTussle does not.**
+  The ANSI modes of block-mode terminals (1, 5, 7, 10, 11, 13 to 19) and
+  the DEC modes of DEC hardware (`?8`, `?11`, `?13`, `?14`, `?16`, `?53`,
+  `?59`, `?60`, `?61`, `?64`, `?68`, `?73`) answer 4, permanently reset.
+  Control representation mode (3) answers 2 and cannot be set, as in
+  xterm. A printer (`?18`, `?19`), national replacement character sets
+  (`?42`) and `?35` (a Hebrew keyboard on a VT520, a font-size shortcut in
+  xterm) answer 0: xterm says "reset" because it has them, and saying the
+  same would be claiming a feature. The four esctest2 tests that ask for
+  that are on `skipped.txt` with this reason, the first entries there.
+  They go in the T2 report.
+- **New modes that only record what the program asked:** keyboard lock
+  (KAM, 2), send/receive (SRM, 12, set at power-on), smooth scroll
+  (`?4`), backarrow sends backspace (`?67`). The core stores and reports
+  them. KAM, SRM and `?67` are for the input encoder to honour when it is
+  built; smooth scroll is the renderer's to honour or ignore. `?66`
+  (DECNKM) is the application keypad under its mode number, one switch
+  with `ESC =` and `ESC >`, as in xterm. A soft reset unlocks the keyboard
+  and leaves the others, as in xterm.
+- **Reverse wrap follows xterm since patch 383: two modes.** `?45` goes
+  back from the left of a line to the end of the line above only when
+  autowrap continued that line, and so stops at the start of a wrapped
+  paragraph. `?1045` goes back over any line and treats the scrolling
+  region as a ring, top line to bottom line. Both need autowrap, a
+  pending wrap takes the first step, the turn goes to the right margin,
+  and a soft reset turns both off. With both set, `?1045` decides.
+  Both are off at power-on.
+- **Three places where xterm's `CursorBack` is not followed**, each a
+  corner its own code does not seem to intend. On the first line of the
+  screen, outside the scrolling region, with `?1045`: xterm computes a
+  line above the screen; BugTussle stops at the first column. With `?45`
+  and nothing above: the same. Below the scrolling region with `?45`, when
+  the line above was not continued: xterm leaves the cursor one line up
+  without having wrapped; BugTussle leaves it on its line. Reverse wrap
+  never goes into the scrollback.
+- **A line that autowrap turned at a right margin gets a mark of its
+  own** (`Row::turned`), read only by reverse wrap. xterm marks every
+  autowrapped line the same way; BugTussle's `wrapped` mark stays "ran to
+  the edge of the screen", because reflow and copying must not join text
+  laid out between margins.
+- **`?41`, xterm's fix for old curses:** a tab that arrives while a wrap
+  is pending takes the wrap first. The wrap goes where autowrap goes, the
+  left margin; xterm starts the tab from the first column of the screen,
+  which differs only when a tab stop lies at or left of the left margin.
+  The line is not marked as wrapped, as in xterm.
+- **DECSNLS (`CSI Ps * |`) asks the application for 1 to 255 lines**,
+  from level 4, as a resize request like the others. DECRQSS answers for
+  lines per page (`t`) and per screen (`*|`) with the rows there are, and
+  for the status line (`$}`, `$~`) with 0: there is none, and DECSASD
+  and DECSSDT are ignored.
+
 ## 2026-12-13 (T2, conformance level, 132 columns, clipboard data)
 
 - **DECSCL (`CSI Ps ; Ps " p`) sets a conformance level from 1 to 5, and
