@@ -66,6 +66,7 @@ faster scrolling (T5), a palette-changed signal for the renderer (T3).
 - T1 gate passed: 8-hour fuzz run clean on `2e70cde`; report written; workspace version set to 0.1.0.
 - The Release workflow has run end to end (2026-12-13, on J.D.'s tag pushes): it created the releases and attached Windows and Linux builds.
 - Tags and releases put right by J.D. (2026-12-13): `v0.0.0` on `577c885`, `v0.1.0` on `66bcd73`, both published with builds and their reports as notes.
+- Release workflow: a draft left behind by a moved tag is published again, not reused as a draft. The logic moved to `scripts/release-create.sh`, tested in CI against a stand-in for `gh`.
 - T2: the Unix pseudo-terminal (`bugtussle-pty`): start a program, read its output through a bounded queue, write, resize, hang up, stop. 25 tests with real programs.
 
 ## Parked
@@ -104,10 +105,11 @@ None of these block work; everything below is worked around until done.
    git push origin v0.2.0
    ```
 
-   If a tag ever has to move, delete its release on the Releases page first:
-   GitHub turns the release of a deleted tag into a draft, and the workflow
-   then reuses the draft without publishing it. (Fixing the workflow to
-   publish such a draft is on the agent's list.)
+   If a tag ever has to move, just move it. GitHub turns the release of a
+   deleted tag into a draft; from the tag for T2 on, the workflow publishes
+   such a draft again and gives it the milestone report as notes. (Tags on
+   commits older than that fix still run the old workflow, which leaves the
+   draft for you to publish.)
 
 ## Skipped desktop tests (waiting on the VM)
 
