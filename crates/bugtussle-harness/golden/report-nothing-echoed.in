@@ -1,0 +1,4 @@
+# Requests that would send back text the program chose (title reports, answerback, most window reports) get no reply at all.
+size 12x2
+---
+\e]2;rm -rf ~\a\e[21t\e[20t\e[19t\e[14t\e[13t\e[11t\x05ok

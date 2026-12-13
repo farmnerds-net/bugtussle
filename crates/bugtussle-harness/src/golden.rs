@@ -218,6 +218,24 @@ pub fn unescape(text: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// Bytes in the notation case files use, so a reply can be read in a diff:
+/// `\e` for ESC, `\\` for a backslash, `\xHH` for anything else that is not
+/// printable ASCII.
+pub fn escape(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len());
+    for &byte in bytes {
+        match byte {
+            0x1B => out.push_str("\\e"),
+            b'\\' => out.push_str("\\\\"),
+            0x20..=0x7E => out.push(char::from(byte)),
+            _ => {
+                let _ = write!(out, "\\x{byte:02x}");
+            }
+        }
+    }
+    out
+}
+
 fn color(color: Color) -> String {
     match color {
         Color::Default => "default".to_owned(),
@@ -432,6 +450,12 @@ pub fn snapshot(term: &Terminal) -> String {
     if screen.bell_count() > 0 {
         let _ = writeln!(out, "bells {}", screen.bell_count());
     }
+    if screen.cursor_style() != 0 {
+        let _ = writeln!(out, "cursor-style {}", screen.cursor_style());
+    }
+    if !screen.replies().is_empty() {
+        let _ = writeln!(out, "replies {}", escape(screen.replies()));
+    }
 
     let scrollback: Vec<&Row> = screen.scrollback().collect();
     if !scrollback.is_empty() {
@@ -474,7 +498,7 @@ pub fn snapshot(term: &Terminal) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Case, Step, parse_steps, snapshot, unescape};
+    use super::{Case, Step, escape, parse_steps, snapshot, unescape};
 
     #[test]
     fn unescape_handles_every_escape() {
@@ -482,6 +506,13 @@ mod tests {
             unescape(r"a\e[1m\n\r\t\a\b\\\x00\xff\u{e9}\u{1F642}é").unwrap(),
             b"a\x1b[1m\n\r\t\x07\x08\\\x00\xff\xc3\xa9\xf0\x9f\x99\x82\xc3\xa9"
         );
+    }
+
+    #[test]
+    fn escape_is_readable_and_round_trips() {
+        let bytes = b"\x1b[1;2R\x1bP>|a\\b\x1b\\\x00\xff ";
+        assert_eq!(escape(bytes), r"\e[1;2R\eP>|a\\b\e\\\x00\xff ");
+        assert_eq!(unescape(&escape(bytes)).unwrap(), bytes);
     }
 
     #[test]

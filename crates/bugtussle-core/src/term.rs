@@ -33,6 +33,13 @@ impl Terminal {
         self.screen.resize(cols, rows);
     }
 
+    /// Take the replies the terminal owes the program: answers to the
+    /// queries in the output fed so far. The host writes them to the
+    /// program's input.
+    pub fn take_replies(&mut self) -> Vec<u8> {
+        self.screen.take_replies()
+    }
+
     /// The screen.
     pub fn screen(&self) -> &Screen {
         &self.screen

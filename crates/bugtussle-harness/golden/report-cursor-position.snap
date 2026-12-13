@@ -1,0 +1,14 @@
+size 8x6
+cursor 3,2
+pen default
+region 2-4
+modes +origin
+tabs none
+replies \e[1;1R\e[1;3R\e[2;8R\e[2;3R\e[?2;3R
+--- screen
+|ab      |
+|abcdefgh|
+|        |
+|        |
+|        |
+|        |

@@ -4,6 +4,44 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T1, replies to the program)
+
+- **Replies collect in a buffer on the screen** and the host drains it with
+  `Terminal::take_replies`, writing the bytes to the program's input. The
+  core stays free of I/O. The buffer holds at most 64 KiB; requests that
+  arrive while it is full go unanswered, so a flood cannot grow it. A reply
+  is never cut in half.
+- **What is answered**, with formats taken from the xterm control-sequence
+  documentation (checked on this date, patch #410): DSR 5 and 6, DECXCPR,
+  primary and secondary device attributes, DECID, XTVERSION, DECRQM for ANSI
+  and DEC private modes, DECRQSS for SGR, DECSTBM and DECSCUSR, and the text
+  area size in cells (`CSI 18 t`).
+- **Nothing the program chose is ever sent back.** Title and icon reports,
+  the answerback string and the other window reports get no reply, per the
+  spec's security defaults. A test and a golden case feed a hostile title
+  followed by every such request and expect silence.
+- **Identity claimed.** Primary attributes: `CSI ? 62 ; 22 c`, a VT220 with
+  ANSI colour, which is what the core implements today; features are added
+  to the list as they land (selective erase, sixel, clipboard). Secondary
+  attributes: `CSI > 1 ; <version> ; 0 c`, with the crate version as one
+  number (1.2.3 is 10203). XTVERSION: `BugTussle <version>`.
+- **Assumption, to be settled at T2: the secondary-attributes version
+  number.** Some programs, vim among them, read this number to decide which
+  xterm features to switch on, and compare it with xterm patch numbers. A
+  small number may make them hold features back. The real-app scripts at T2
+  show whether a different number is needed.
+- **DECRQSS reports SGR in the colon forms** (`38:5:n`, `38:2::r:g:b`,
+  `4:3`). A test feeds each reported string back to a fresh terminal and
+  checks it recreates the pen exactly.
+- **Cursor shape (DECSCUSR) is tracked** as its parameter, 0 to 6; other
+  values are ignored. The renderer uses it from T3.
+- **Known gap.** A device control string cut short by CAN still gets its
+  reply, because the parser reports the end of a string the same way however
+  it ended. Harmless for DECRQSS; revisit if a later string type cares.
+- **Golden snapshots record pending replies and the cursor shape.** The
+  cases avoid the two replies that contain the version number, so a version
+  bump does not touch any snapshot; those two are covered by unit tests.
+
 ## 2026-12-13 (T1, resize with reflow)
 
 - **The primary screen and its scrollback reflow as one document.** A resize

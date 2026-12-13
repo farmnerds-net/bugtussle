@@ -1,0 +1,4 @@
+# Status, primary device attributes (by CSI c and by ESC Z) and the text area size.
+size 12x4
+---
+\e[5n\e[c\eZ\e[18t

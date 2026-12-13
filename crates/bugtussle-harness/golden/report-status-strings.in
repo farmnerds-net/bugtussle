@@ -1,0 +1,4 @@
+# DECRQSS reports the pen, the scroll region and the cursor shape as the sequence that would restore them, and says so when it does not know a setting.
+size 8x5
+---
+\eP$qm\e\\\e[1;4:3;38;5;200;44m\eP$qm\e\\\e[0;92;104;58;2;1;2;3m\eP$qm\e\\\e[2;4r\eP$qr\e\\\e[6 q\eP$q q\e\\\eP$qz\e\\

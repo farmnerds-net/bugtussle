@@ -1,0 +1,14 @@
+size 8x5
+cursor 0,0
+pen fg=10 bg=12 underline-colour=#010203
+region 1-3
+modes default
+tabs none
+cursor-style 6
+replies \eP1$r0m\e\\\eP1$r0;1;4:3;38:5:200;44m\e\\\eP1$r0;92;104;58:2::1:2:3m\e\\\eP1$r2;4r\e\\\eP1$r6 q\e\\\eP0$r\e\\
+--- screen
+|        |
+|        |
+|        |
+|        |
+|        |

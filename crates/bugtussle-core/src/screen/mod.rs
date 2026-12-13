@@ -9,11 +9,12 @@
 //! (with wrapping, wide characters and grapheme clusters), the C0 controls,
 //! cursor movement, erasing, inserting and deleting, scrolling and scroll
 //! regions, SGR, tab stops, save and restore cursor, the DEC line-drawing
-//! character set, the alternate screen and resizing with reflow. Left and
-//! right margins and reports back to the program are not here yet; see
+//! character set, the alternate screen, resizing with reflow and the replies
+//! a program can ask for. Left and right margins are not here yet; see
 //! `docs/STATUS.md`.
 
 mod cell;
+mod report;
 mod resize;
 mod sgr;
 
@@ -22,6 +23,7 @@ use std::collections::VecDeque;
 use unicode_segmentation::UnicodeSegmentation;
 
 pub use cell::{Cell, CellKind, Color, MAX_CLUSTER_EXTRA_BYTES, Row, Style, Underline};
+pub use report::MAX_PENDING_REPLY_BYTES;
 
 use crate::parser::{Params, Perform};
 use crate::width::{WidthClass, is_variation_base, width_class};
@@ -176,6 +178,14 @@ pub struct Screen {
 
     title: String,
     bell_count: u64,
+
+    /// The cursor shape set by DECSCUSR: 0 is the default, 1 and 2 a block,
+    /// 3 and 4 an underline, 5 and 6 a bar; odd values blink.
+    cursor_style: u8,
+    /// Replies waiting to be sent to the program.
+    replies: Vec<u8>,
+    /// The device control string in progress.
+    dcs: report::Dcs,
 }
 
 fn default_tab_stops(cols: usize) -> Vec<bool> {
@@ -210,6 +220,9 @@ impl Screen {
             scrollback_limit: DEFAULT_SCROLLBACK_LINES,
             title: String::new(),
             bell_count: 0,
+            cursor_style: 0,
+            replies: Vec::new(),
+            dcs: report::Dcs::default(),
         }
     }
 
@@ -281,6 +294,13 @@ impl Screen {
     /// The window title set by the program.
     pub fn title(&self) -> &str {
         &self.title
+    }
+
+    /// The cursor shape the program asked for with DECSCUSR: 0 is the
+    /// default, 1 and 2 a block, 3 and 4 an underline, 5 and 6 a bar. Odd
+    /// values blink and even ones are steady.
+    pub fn cursor_style(&self) -> u8 {
+        self.cursor_style
     }
 
     /// How many times the program has rung the bell.
@@ -628,6 +648,8 @@ impl Screen {
         fresh.ambiguous_wide = self.ambiguous_wide;
         fresh.scrollback_limit = self.scrollback_limit;
         fresh.bell_count = self.bell_count;
+        // Replies already owed to the program are still owed after a reset.
+        fresh.replies = std::mem::take(&mut self.replies);
         *self = fresh;
     }
 
@@ -968,6 +990,8 @@ impl Perform for Screen {
             (b"", b'M') => self.reverse_index(),
             (b"", b'H') => self.tab_stops[self.cursor.col] = true,
             (b"", b'c') => self.reset(),
+            // DECID, the old way to ask for the device attributes.
+            (b"", b'Z') => self.reply_device_id(),
             (b"", b'=') => self.modes.application_keypad = true,
             (b"", b'>') => self.modes.application_keypad = false,
             (b"#", b'8') => self.alignment_test(),
@@ -1053,6 +1077,20 @@ impl Perform for Screen {
                 usize::from(params.get_or(0, 0)),
                 usize::from(params.get_or(1, 0)),
             ),
+            (b"", b'n') => self.device_status(params, false),
+            (b"?", b'n') => self.device_status(params, true),
+            (b"", b'c') => self.primary_attributes(params),
+            (b">", b'c') => self.secondary_attributes(params),
+            (b">", b'q') => self.report_version(params),
+            (b"", b't') => self.window_report(params),
+            (b"$", b'p') => self.request_mode(params, false),
+            (b"?$", b'p') => self.request_mode(params, true),
+            (b" ", b'q') => {
+                let style = params.get_or(0, 0);
+                if style <= 6 {
+                    self.cursor_style = u8::try_from(style).unwrap_or(0);
+                }
+            }
             (b"", b's') => self.save_cursor(),
             (b"", b'u') => self.restore_cursor(),
             (b"", b'h' | b'l') => {
@@ -1089,7 +1127,16 @@ impl Perform for Screen {
         }
     }
 
-    fn hook(&mut self, _params: &Params, _intermediates: &[u8], _ignore: bool, _action: u8) {
+    fn hook(&mut self, _params: &Params, intermediates: &[u8], ignore: bool, action: u8) {
         self.joinable = false;
+        self.dcs_start(intermediates, ignore, action);
+    }
+
+    fn put(&mut self, byte: u8) {
+        self.dcs_data(byte);
+    }
+
+    fn unhook(&mut self) {
+        self.dcs_end();
     }
 }

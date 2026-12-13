@@ -1,0 +1,4 @@
+# DECRQM answers 1 for set, 2 for reset and 0 for a mode the terminal does not have.
+size 8x2
+---
+\e[?7$p\e[?2004$p\e[?2004h\e[?2004$p\e[?2026$p\e[?1049$p\e[?99$p\e[4$p\e[4h\e[4$p\e[3$p

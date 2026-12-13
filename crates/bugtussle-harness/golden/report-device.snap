@@ -1,0 +1,12 @@
+size 12x4
+cursor 0,0
+pen default
+region 0-3
+modes default
+tabs 8
+replies \e[0n\e[?62;22c\e[?62;22c\e[8;4;12t
+--- screen
+|            |
+|            |
+|            |
+|            |
