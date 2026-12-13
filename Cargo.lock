@@ -147,7 +147,7 @@ dependencies = [
 
 [[package]]
 name = "bugtussle-app"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "bugtussle-core",
@@ -157,7 +157,7 @@ dependencies = [
 
 [[package]]
 name = "bugtussle-core"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "proptest",
@@ -167,11 +167,11 @@ dependencies = [
 
 [[package]]
 name = "bugtussle-font"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "bugtussle-harness"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "alacritty_terminal",
  "bugtussle-core",
@@ -181,11 +181,11 @@ dependencies = [
 
 [[package]]
 name = "bugtussle-pty"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "bugtussle-render"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "bytes"

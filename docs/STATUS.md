@@ -4,37 +4,35 @@ Updated with every merged PR. Last update: 2026-12-13.
 
 ## Current milestone
 
-**T1 · Headless core**: parser, screen model, scrollback, widths; golden
-screens, fuzzing, differential tests against `alacritty_terminal`.
+**T2 · Full coverage**: every "v1 must" sequence, ConPTY and the Unix PTY,
+real-app scripts and esctest2 in the harness. Its gate is the one the spec
+says matters most: no renderer code is written until it passes.
 
-T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
+T1's gate passed on 2026-12-13; report in [docs/reports/T1.md](reports/T1.md).
+T0's is in [docs/reports/T0.md](reports/T0.md).
 
-| T1 gate item | State |
+| T2 gate item | State |
 | --- | --- |
-| 8-hour fuzz run clean (four 2-hour shards) | Workflow ready; the gate run is made on the final T1 commit |
-| Golden-screen tests pass | Passing: 87 cases |
-| Differential tests pass | Passing: 71 golden cases and 3,000 generated streams per run, compared on text, cursor, styles, hyperlinks and history; 29 disagreements triaged |
-| Width tests pass | Passing: every code point against the Unicode data files; cluster widths covered by the screen and golden tests |
-| No window code exists | Enforced in CI |
+| esctest2 passes on Linux and Windows, headless; every skip listed with a reason | Not started |
+| Every real-app script passes on Linux and Windows, headless | Not started |
+| Still no renderer code | Enforced in CI |
 
-| T1 work item | State |
+| T2 work item | State |
 | --- | --- |
-| Parser (state machine, UTF-8, parameters, OSC, DCS) | Done: 42 example tests, 5 property tests |
-| Unicode width table generated from the Unicode data files | Done: Unicode 18.0.0, every code point checked, disagreements listed in `docs/WIDTH.md` |
-| Screen model: printing, wrapping, wide characters, grapheme clusters, C0, cursor movement, erase, insert/delete, scroll regions, SGR, tabs, save/restore, line drawing, alternate screen | Done: 69 example tests, 3 property tests |
-| Screen model: resize with reflow | Done: 30 tests including 3 property tests, 13 golden cases |
-| Screen model: replies to the program (DSR, CPR, DA1, DA2, DECRQM, DECRQSS, XTVERSION, size) | Done: 24 tests including a property test, 7 golden cases |
-| Screen model: OSC colours (4, 10 to 12, 104, 110 to 112), set, query and reset | Done: 32 tests including 2 property tests, 4 golden cases |
-| Screen model: hyperlinks (OSC 8) | Done: 34 tests including 2 property tests, 6 golden cases |
-| Screen model: clipboard (OSC 52), write on, read off by default | Done: 29 tests including 5 property tests, 2 golden cases |
-| Screen model: working directory (OSC 7, OSC 9;9), shell marks (OSC 133), icon name (OSC 1) | Done: 31 tests including 2 property tests, 4 golden cases |
-| Screen model: left and right margins (DECLRMM, DECSLRM) | Done: 33 tests including 2 property tests, 5 golden cases |
-| Selection and input encoder | Moved to T2, with mouse reporting and keyboard encodings; see `docs/DECISIONS.md` |
-| Scrollback | Bounded and working; compact ring-buffer storage is T5 work |
-| Harness: golden screens | Done: format, runner, 87 reviewed cases |
-| Harness: differential tests against `alacritty_terminal` | Done: text, cursor, cell styles, hyperlinks and history compared |
-| Fuzz targets (`cargo-fuzz`) and the sharded CI job | Done: two targets, 10 minutes per commit in CI, gate run by pushing a `gate/` branch |
-| Parser and screen-update micro-benchmarks | Done: 14 workloads; CI fails a change that costs over 5% more instructions on any of them; wall-clock runs wait for the VM |
+| Walk the spec's "v1 must" table against the code and list what is missing | Not started |
+| Selection in the core | Not started |
+| Input encoder: xterm legacy keys, application cursor and keypad modes, the kitty keyboard protocol, focus events, bracketed paste with escapes stripped | Not started |
+| Mouse reporting in the encodings the spec lists | Modes are tracked; encoding not started |
+| `bugtussle-pty`: ConPTY on Windows, the Unix PTY elsewhere | Not started |
+| esctest2 runner in the harness, run from CI at a pinned commit (it is GPL: run as a program, never copied) | Not started |
+| Real-app scripts (the spec's list of programs) driving a real PTY | Not started |
+| Recorded-session replay | Not started |
+| vttest, scripted where possible | Not started |
+| Settle T1's open assumptions (list in the T1 report) against esctest2 and real programs | Not started |
+| Fuzz job: report how many inputs each run executed where the agent can read it | Not started |
+
+Carried from T1 and not part of T2's gate: compact scrollback storage and
+faster scrolling (T5), a palette-changed signal for the renderer (T3).
 
 ## Done
 
@@ -65,6 +63,8 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 - T1: shell integration: working directory, prompt and command marks, icon name. Every OSC on the spec's "v1 must" list is now handled.
 - T1: left and right margins (DECLRMM, DECSLRM).
 - T1: differential tests widened to styles, hyperlinks and history; no bug of ours found, four differences triaged.
+- T1 gate passed: 8-hour fuzz run clean on `2e70cde`; report written; workspace version set to 0.1.0.
+- The Release workflow has run end to end (2026-12-13, on J.D.'s tag pushes): it created the releases and attached Windows and Linux builds.
 
 ## Parked
 
@@ -88,15 +88,31 @@ None of these block work; everything below is worked around until done.
    they are skipped for changes that do not touch the core.
    Desktop-level jobs must never be required. Until this is set, the agent
    follows the PR-only rule by convention.
-4. **Repo setting: let Actions create releases.** If the release workflow's
-   publish job fails with a permissions error, set Settings → Actions →
-   General → Workflow permissions to "Read and write".
+4. **Put the milestone tags on the right commits.** The agent's environment
+   is not allowed to push or delete tags or releases. A milestone's tag
+   belongs on the commit that added its gate report:
 
-5. **Push the milestone tags.** The agent's environment is not allowed to
-   push tags, so the pre-release for each passed gate waits for one command
-   from any clone: `git fetch && git tag v0.0.0 origin/main && git push origin
-   v0.0.0` (T0). The Release workflow then builds and publishes it. Tags owed:
-   `v0.0.0` at merge commit of PR #4.
+   | Tag | Commit | On the remote as of 2026-12-13 18:40 UTC |
+   | --- | --- | --- |
+   | `v0.0.0` | `577c885` | Exists, but on `2e70cde`, which is T1's code |
+   | `v0.1.0` | the commit that added `docs/reports/T1.md` | Exists on `2e70cde`: the commit the T1 gate was run on, one before the report. Usable as it is; moving it gives the build the right version number (0.1.0) and the report as release notes |
+   | `0.0.0`, `0.1.0` (no `v`) | should not exist | Still there, each with an empty release, plus a draft release named `v0.0.0` |
+
+   To put everything right: delete all the releases on the Releases page
+   first (the workflow recreates the two real ones with their notes), then
+   from any clone:
+
+   ```sh
+   git fetch origin --tags --force
+   git push origin :refs/tags/0.0.0 :refs/tags/0.1.0 :refs/tags/v0.0.0 :refs/tags/v0.1.0
+   git tag -d 0.0.0 0.1.0 v0.0.0 v0.1.0
+   git tag v0.0.0 577c885
+   git tag v0.1.0 "$(git log --diff-filter=A --format=%H origin/main -- docs/reports/T1.md)"
+   git push origin v0.0.0 v0.1.0
+   ```
+
+   For later milestones the same line works with the report's number:
+   `v0.<n>.0` goes on the commit that added `docs/reports/T<n>.md`.
 
 ## Skipped desktop tests (waiting on the VM)
 
@@ -115,5 +131,10 @@ instruction counts only.
   older commits remain in `main`'s history, and the branches `t0/setup` and
   `t0/gate-report` on GitHub are that session's leftovers.
 - The cloud session can push branches and open and merge PRs. It cannot read
-  GitHub Actions logs or change repo settings, and it does not keep running
-  between replies.
+  GitHub Actions logs, change repo settings, or push or delete tags and
+  releases, and it does not keep running between replies.
+- Branches safe to delete on GitHub whenever convenient: every `t0/*`,
+  `t1/*`, `docs/*` and `ci/*` branch (all merged, or the other session's
+  leftovers `t0/setup` and `t0/gate-report`), and `gate/t1` (the T1 fuzz
+  gate ran on it and its result is in the T1 report). The agent deletes
+  nothing on the remote without being asked.

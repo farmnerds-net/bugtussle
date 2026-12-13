@@ -4,6 +4,26 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T1 gate)
+
+- **The T1 gate passed** on commit `2e70cde`: four 2-hour fuzz shards clean,
+  with the golden, differential and width tests passing and no window code.
+  Report in `docs/reports/T1.md`.
+- **A milestone's version number and tag go with its gate report.** The pull
+  request that adds `docs/reports/T<n>.md` also sets the workspace version
+  to `0.<n>.0`, and the tag `v0.<n>.0` belongs on that pull request's merge
+  commit. That way the released build reports the right version and the
+  Release workflow finds the report to use as release notes. The fuzz gate
+  runs on the commit before it; the two differ by documents and the version
+  number only. T0 predates this rule: its tag belongs on `577c885`, the last
+  T0 commit, at version 0.0.0.
+- **Tags carry a `v`.** The Release workflow runs only for tags matching
+  `v*`, as the spec's `v1.0.0` implies. A tag without it builds nothing.
+- **The instruction in the status file used to say `git tag v0.0.0
+  origin/main`.** That was only right on the day it was written, and it led
+  to `v0.0.0` being put on T1's code. The status file now names the commit
+  for each tag.
+
 ## 2026-12-13 (T1, differential tests: styles, hyperlinks, history)
 
 - **The differential tests now compare everything both terminals keep**:
