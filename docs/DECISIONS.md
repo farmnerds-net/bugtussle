@@ -4,6 +4,31 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-12 (T1, width table)
+
+- **The width table is generated from Unicode 18.0.0**, the current release
+  on this date (checked at unicode.org, not assumed). Six unmodified data
+  files are vendored in `crates/bugtussle-core/unicode/` under the Unicode
+  License v3, and `build.rs` turns them into the table. The build never
+  downloads anything.
+- **Width rules** are written out in `docs/WIDTH.md` and in the module docs
+  of `bugtussle-core::width`. Three choices worth naming:
+  - A regional indicator alone is one cell, because every `wcwidth` a program
+    might use says so; a pair is two cells, handled by the screen model.
+  - Prepended concatenation marks and the soft hyphen are format characters
+    but visible, so they keep a cell.
+  - U+2028 and U+2029 keep a cell, as in xterm's table.
+- **Known disagreements with `unicode-width` are a checked-in list**
+  (`tests/data/width-vs-unicode-width.txt`), compared on every commit. A first
+  draft of the rules disagreed in 80 ranges; reviewing them led to the
+  regional-indicator, prepended-mark and Hangul-jamo rules above, leaving 76,
+  each explained by group in `docs/WIDTH.md`.
+- **Lookup is a binary search over 600-odd ranges with an ASCII fast path.**
+  Simple and correct first; T5 replaces it with a faster structure if the
+  benchmarks ask for one, with these tests as the safety net.
+- **New dependency: `unicode-width` 0.2.3, dev-only**, used only to produce
+  the disagreement list. The core's shipped dependency tree is still empty.
+
 ## 2026-12-12 (T1, parser)
 
 - **The parser is Paul Williams' DEC ANSI state machine with six stated

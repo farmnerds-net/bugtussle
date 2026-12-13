@@ -14,14 +14,14 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 | 8-hour fuzz run clean (four 2-hour shards) | Not started |
 | Golden-screen tests pass | Not started |
 | Differential tests pass | Not started |
-| Width tests pass | Not started |
+| Width tests pass | Passing for single characters; cluster widths come with the screen model |
 | No window code exists | Enforced in CI |
 
 | T1 work item | State |
 | --- | --- |
 | Parser (state machine, UTF-8, parameters, OSC, DCS) | Done: 42 example tests, 5 property tests |
-| Unicode width table generated from the Unicode data files | Next |
-| Screen model (grid, cursor, attributes, modes, scroll regions) | Not started |
+| Unicode width table generated from the Unicode data files | Done: Unicode 18.0.0, every code point checked, disagreements listed in `docs/WIDTH.md` |
+| Screen model (grid, cursor, attributes, modes, scroll regions) | Next |
 | Scrollback ring buffer | Not started |
 | Harness: golden screens | Not started |
 | Harness: differential tests against `alacritty_terminal` | Not started |
@@ -43,6 +43,7 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 - Dual licence files, README, decisions log.
 - Reference links from the spec checked (results in `docs/reports/T0.md`).
 - T1: escape-sequence parser in `bugtussle-core::parser`.
+- T1: character width table in `bugtussle-core::width`.
 
 ## Parked
 
