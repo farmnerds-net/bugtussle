@@ -1,0 +1,39 @@
+//! A parser and a screen wired together.
+
+use crate::parser::Parser;
+use crate::screen::Screen;
+
+/// A headless terminal: bytes in, screen state out.
+///
+/// This is the whole core in one value. It has no window, no PTY and no
+/// clock, which is what lets the test harness drive it directly.
+#[derive(Debug, Clone)]
+pub struct Terminal {
+    parser: Parser,
+    screen: Screen,
+}
+
+impl Terminal {
+    /// A terminal with a blank screen of `cols` by `rows` cells.
+    pub fn new(cols: usize, rows: usize) -> Self {
+        Self {
+            parser: Parser::new(),
+            screen: Screen::new(cols, rows),
+        }
+    }
+
+    /// Feed output from a program to the terminal.
+    pub fn advance(&mut self, bytes: &[u8]) {
+        self.parser.advance(&mut self.screen, bytes);
+    }
+
+    /// The screen.
+    pub fn screen(&self) -> &Screen {
+        &self.screen
+    }
+
+    /// The screen, for changing settings.
+    pub fn screen_mut(&mut self) -> &mut Screen {
+        &mut self.screen
+    }
+}

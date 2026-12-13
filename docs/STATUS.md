@@ -1,6 +1,6 @@
 # Status
 
-Updated with every merged PR. Last update: 2026-12-12.
+Updated with every merged PR. Last update: 2026-12-13.
 
 ## Current milestone
 
@@ -21,8 +21,12 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 | --- | --- |
 | Parser (state machine, UTF-8, parameters, OSC, DCS) | Done: 42 example tests, 5 property tests |
 | Unicode width table generated from the Unicode data files | Done: Unicode 18.0.0, every code point checked, disagreements listed in `docs/WIDTH.md` |
-| Screen model (grid, cursor, attributes, modes, scroll regions) | Next |
-| Scrollback ring buffer | Not started |
+| Screen model: printing, wrapping, wide characters, grapheme clusters, C0, cursor movement, erase, insert/delete, scroll regions, SGR, tabs, save/restore, line drawing, alternate screen | Done: 69 example tests, 3 property tests |
+| Screen model: resize with reflow | Next |
+| Screen model: reports (DSR, DA, DECRQM, XTVERSION) and remaining OSC | Not started |
+| Screen model: left/right margins (DECSLRM) | Not started |
+| Selection and input encoder | Not started |
+| Scrollback | Bounded and working; compact ring-buffer storage is T5 work |
 | Harness: golden screens | Not started |
 | Harness: differential tests against `alacritty_terminal` | Not started |
 | Fuzz targets (`cargo-fuzz`) and the sharded CI job | Not started |
@@ -44,6 +48,7 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 - Reference links from the spec checked (results in `docs/reports/T0.md`).
 - T1: escape-sequence parser in `bugtussle-core::parser`.
 - T1: character width table in `bugtussle-core::width`.
+- T1: first slice of the screen model in `bugtussle-core::screen`, and `Terminal` (parser plus screen).
 
 ## Parked
 

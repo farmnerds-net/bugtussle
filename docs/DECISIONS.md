@@ -4,6 +4,52 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T1, screen model)
+
+- **New dependency: `unicode-segmentation` 1.14.0, in `bugtussle-core`.** The
+  spec names it for grapheme clusters. It has no dependencies of its own and
+  implements Unicode 18.0.0, the same release as the width table. Added to
+  `crates/bugtussle-core/allowed-deps.txt`; it is pure text logic, with no
+  window, GPU, font or OS code.
+- **Grapheme clustering is always on.** A base character with its combining
+  marks, an emoji ZWJ sequence, an emoji with a skin tone and a flag each
+  occupy one cluster in one cell (or one wide pair). A cluster takes its
+  first character's width, with three adjustments: VS16 after a character
+  with a registered variation sequence makes it two cells, VS15 makes it
+  one, and two regional indicators make a two-cell flag. Programs that
+  measure text one code point at a time (anything using plain `wcwidth`)
+  will disagree on ZWJ sequences; the differential tests will show those as
+  deliberate differences, and T2's real-app scripts decide whether mode 2027
+  must gate this.
+- **Clusters only form between consecutive printed characters.** A cursor
+  move or style change between two regional indicators keeps them apart. A
+  zero-width character always joins the cell before the cursor, as in xterm.
+- **Limits.** A cell holds at most 64 bytes of combining characters after
+  its base; more are dropped. Screens are clamped to 10,000 cells each way.
+  The default scrollback is 10,000 lines. Titles are cut at 4,096 bytes and
+  stripped of control characters.
+- **Behaviour pinned by tests now, to be confirmed against esctest2 at T2.**
+  Each is the xterm behaviour as understood from its documentation; none has
+  been run against xterm yet, because the conformance suite arrives in T2.
+  If esctest2 disagrees, the test changes with a written reason:
+  - Filling the last column leaves the cursor there with a pending wrap.
+    Cursor movement, CR, LF, BS, erasing and editing clear it; SGR and tab
+    do not.
+  - Erased cells take the current background colour and no other attribute.
+  - `?1049` saves the cursor, switches and clears the alternate screen, and
+    does not move the cursor; `?47` switches without clearing; `?1047`
+    clears the alternate screen on the way out.
+  - DECRC with nothing saved resets the cursor to home with default style.
+  - A wide character that does not fit in the last column wraps whole, or
+    is dropped when autowrap is off.
+  - Lines leave for the scrollback only from the top of the primary screen,
+    and only when the scroll region starts at the top row.
+- **Not in the first screen-model PR:** resizing with reflow, left and right
+  margins (DECSLRM), reports back to the program (DSR, DA, DECRQM and the
+  rest, which need an output channel), OSC beyond titles, hyperlinks,
+  selection and the input encoder. Scrollback stores whole rows for now;
+  compact storage is T5 work.
+
 ## 2026-12-12 (T1, width table)
 
 - **The width table is generated from Unicode 18.0.0**, the current release
