@@ -307,6 +307,8 @@ proptest! {
                     "\x1b[18t", "\x1b[21t", "\x1b[?7$p", "\x1b[?2026$p", "\x1b[4$p",
                     "\x1bP$qm\x1b\\", "\x1bP$qr\x1b\\", "\x1bP$q q\x1b\\", "\x1bP$q", "\x1b\\",
                     "\x1b[?6h", "\x1b[2;4r", "\x1b[1;38;5;9m", "\x1b[3 q", "\x1bc", "\x18",
+                    "\x1b]4;1;?\x07", "\x1b]4;0;?;255;?\x1b\\", "\x1b]10;?;?;?\x07", "\x1b]11;?\x1b\\",
+                    "\x1b]4;1;#123456\x07", "\x1b]12;rgb:f/0/f\x07", "\x1b]104\x07", "\x1b]4;1;?",
                 ]).prop_map(|s| s.as_bytes().to_vec()),
                 2 => prop::collection::vec(any::<u8>(), 1..8),
                 1 => "[a-z\r\n]{1,6}".prop_map(String::into_bytes),
@@ -320,7 +322,13 @@ proptest! {
             term.advance(piece);
         }
         let replies = term.take_replies();
-        prop_assert!(replies.iter().all(|byte| *byte == 0x1B || (0x20..0x7F).contains(byte)));
+        // BEL is allowed only as the end of an OSC reply to a question that
+        // itself ended with BEL; the walk below rejects it anywhere else.
+        prop_assert!(
+            replies
+                .iter()
+                .all(|byte| matches!(*byte, 0x07 | 0x1B) || (0x20..0x7F).contains(byte))
+        );
         let events = parse(&replies);
         let mut inside_string = false;
         for event in &events {
@@ -332,6 +340,10 @@ proptest! {
                 }
                 Event::Put(_) => prop_assert!(inside_string),
                 Event::Unhook => inside_string = false,
+                Event::Osc { data, .. } => {
+                    prop_assert!(!inside_string);
+                    prop_assert!(data.iter().all(|byte| (0x20..0x7F).contains(byte)));
+                }
                 // The backslash of the string terminator.
                 Event::Esc { byte: b'\\', .. } => prop_assert!(!inside_string),
                 other => prop_assert!(false, "unexpected {:?} in replies", other),

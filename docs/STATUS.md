@@ -12,7 +12,7 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 | T1 gate item | State |
 | --- | --- |
 | 8-hour fuzz run clean (four 2-hour shards) | Workflow ready; the gate run is made on the final T1 commit |
-| Golden-screen tests pass | Passing: 65 cases |
+| Golden-screen tests pass | Passing: 69 cases |
 | Differential tests pass | Passing: 51 golden cases and 3,000 generated streams per run, 18 disagreements triaged |
 | Width tests pass | Passing for single characters; cluster widths come with the screen model |
 | No window code exists | Enforced in CI |
@@ -24,11 +24,12 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 | Screen model: printing, wrapping, wide characters, grapheme clusters, C0, cursor movement, erase, insert/delete, scroll regions, SGR, tabs, save/restore, line drawing, alternate screen | Done: 69 example tests, 3 property tests |
 | Screen model: resize with reflow | Done: 30 tests including 3 property tests, 13 golden cases |
 | Screen model: replies to the program (DSR, CPR, DA1, DA2, DECRQM, DECRQSS, XTVERSION, size) | Done: 24 tests including a property test, 7 golden cases |
-| Screen model: remaining OSC (colours 4/10/11/12 and resets, working directory 7, hyperlinks 8, clipboard 52, shell marks 133) | Not started |
+| Screen model: OSC colours (4, 10 to 12, 104, 110 to 112), set, query and reset | Done: 32 tests including 2 property tests, 4 golden cases |
+| Screen model: remaining OSC (working directory 7, hyperlinks 8, clipboard 52, shell marks 133) | Not started |
 | Screen model: left/right margins (DECSLRM) | Not started |
 | Selection and input encoder | Not started |
 | Scrollback | Bounded and working; compact ring-buffer storage is T5 work |
-| Harness: golden screens | Done: format, runner, 65 reviewed cases |
+| Harness: golden screens | Done: format, runner, 69 reviewed cases |
 | Harness: differential tests against `alacritty_terminal` | Done: text, cursor and screen compared; styles and scrollback not yet |
 | Fuzz targets (`cargo-fuzz`) and the sharded CI job | Done: two targets, 10 minutes per commit in CI, gate run by pushing a `gate/` branch |
 | Parser and screen-update micro-benchmarks | Done: 13 workloads; CI fails a change that costs over 5% more instructions on any of them; wall-clock runs wait for the VM |
@@ -50,12 +51,13 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 - T1: escape-sequence parser in `bugtussle-core::parser`.
 - T1: character width table in `bugtussle-core::width`.
 - T1: first slice of the screen model in `bugtussle-core::screen`, and `Terminal` (parser plus screen).
-- T1: golden-screen harness in `bugtussle-harness::golden`, now 65 cases.
+- T1: golden-screen harness in `bugtussle-harness::golden`, now 69 cases.
 - T1: resize with reflow in `bugtussle-core::screen`.
 - T1: replies to the program (cursor position, device attributes, mode and setting queries).
 - T1: differential tests against `alacritty_terminal`; two bugs of ours found and fixed.
 - T1: fuzz targets and CI jobs; one crash found and fixed.
 - T1: benchmarks. Instruction counts gate every change in CI; criterion wall-clock benchmarks over the same workloads.
+- T1: the colour palette and the OSC sequences that set, query and reset it.
 
 ## Parked
 

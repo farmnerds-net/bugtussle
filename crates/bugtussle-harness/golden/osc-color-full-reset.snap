@@ -1,0 +1,11 @@
+size 12x2
+cursor 0,0
+pen default
+region 0-1
+modes default
+tabs 8
+colors 1=#0000ff bg=#101010
+replies \e]4;1;rgb:0000/0000/ffff\x07
+--- screen
+|            |
+|            |

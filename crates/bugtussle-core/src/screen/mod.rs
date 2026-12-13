@@ -14,6 +14,8 @@
 //! `docs/STATUS.md`.
 
 mod cell;
+mod osc;
+mod palette;
 mod report;
 mod resize;
 mod sgr;
@@ -23,6 +25,7 @@ use std::collections::VecDeque;
 use unicode_segmentation::UnicodeSegmentation;
 
 pub use cell::{Cell, CellKind, Color, MAX_CLUSTER_EXTRA_BYTES, Row, Style, Underline};
+pub use palette::{Dynamic, Palette, Rgb, Theme};
 pub use report::MAX_PENDING_REPLY_BYTES;
 
 use crate::parser::{Params, Perform};
@@ -180,6 +183,8 @@ pub struct Screen {
 
     title: String,
     bell_count: u64,
+    /// The theme's colours and the changes programs have made to them.
+    palette: Palette,
 
     /// The cursor shape set by DECSCUSR: 0 is the default, 1 and 2 a block,
     /// 3 and 4 an underline, 5 and 6 a bar; odd values blink.
@@ -222,6 +227,7 @@ impl Screen {
             scrollback_limit: DEFAULT_SCROLLBACK_LINES,
             title: String::new(),
             bell_count: 0,
+            palette: Palette::default(),
             cursor_style: 0,
             replies: Vec::new(),
             dcs: report::Dcs::default(),
@@ -298,6 +304,12 @@ impl Screen {
         &self.title
     }
 
+    /// The colours in effect: the theme, with the changes programs have made
+    /// through OSC 4 and OSC 10 to 12.
+    pub fn palette(&self) -> &Palette {
+        &self.palette
+    }
+
     /// The cursor shape the program asked for with DECSCUSR: 0 is the
     /// default, 1 and 2 a block, 3 and 4 an underline, 5 and 6 a bar. Odd
     /// values blink and even ones are steady.
@@ -315,6 +327,12 @@ impl Screen {
     /// Treat East Asian ambiguous characters as two cells wide.
     pub fn set_ambiguous_wide(&mut self, wide: bool) {
         self.ambiguous_wide = wide;
+    }
+
+    /// Set the theme: the colours shown wherever a program has not changed
+    /// them.
+    pub fn set_theme(&mut self, theme: Theme) {
+        self.palette.set_theme(theme);
     }
 
     /// Set how many scrolled-off lines are kept. Lines beyond the new limit
@@ -656,6 +674,10 @@ impl Screen {
         fresh.ambiguous_wide = self.ambiguous_wide;
         fresh.scrollback_limit = self.scrollback_limit;
         fresh.bell_count = self.bell_count;
+        // Colours a program changed stay changed. xterm's own terminfo entry
+        // follows `ESC c` with OSC 104 to reset the palette, which it would
+        // not need if the reset did it; alacritty_terminal keeps them too.
+        fresh.palette = std::mem::take(&mut self.palette);
         // Replies already owed to the program are still owed after a reset.
         fresh.replies = std::mem::take(&mut self.replies);
         *self = fresh;
@@ -1126,24 +1148,9 @@ impl Perform for Screen {
         }
     }
 
-    fn osc_dispatch(&mut self, data: &[u8], _bell_terminated: bool) {
+    fn osc_dispatch(&mut self, data: &[u8], bell_terminated: bool) {
         self.last_put = None;
-        let (command, rest) = match data.iter().position(|&byte| byte == b';') {
-            Some(index) => (&data[..index], &data[index + 1..]),
-            None => (data, &[][..]),
-        };
-        if matches!(command, b"0" | b"2") {
-            let mut title = String::from_utf8_lossy(rest).into_owned();
-            // A title is shown in window chrome, so control characters have
-            // no business in it.
-            title.retain(|c| !c.is_control());
-            let mut end = title.len().min(MAX_TITLE_BYTES);
-            while !title.is_char_boundary(end) {
-                end -= 1;
-            }
-            title.truncate(end);
-            self.title = title;
-        }
+        self.osc(data, bell_terminated);
     }
 
     fn hook(&mut self, _params: &Params, intermediates: &[u8], ignore: bool, action: u8) {

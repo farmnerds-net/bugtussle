@@ -6,7 +6,7 @@ Coverage-guided fuzzing of the terminal core with
 | Target | What it feeds | What must hold |
 | --- | --- | --- |
 | `parser` | Any bytes to the escape-sequence parser | No panic or hang; every event within the documented limits; splitting the input never changes the events; CAN always recovers |
-| `screen` | A script to the whole headless terminal: output, resizes and reply collection | No panic, hang or unbounded growth; `Screen::check_invariants` passes after every step; replies are printable ASCII |
+| `screen` | A script to the whole headless terminal: output, resizes and reply collection | No panic, hang or unbounded growth; `Screen::check_invariants` passes after every step; replies are whole control sequences and nothing else |
 
 This crate is its own workspace, outside the main one, because it needs a
 nightly toolchain.
