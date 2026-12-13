@@ -1,0 +1,4 @@
+# Plain text advances the cursor and leaves the rest blank.
+size 12x3
+---
+hello\r\nworld

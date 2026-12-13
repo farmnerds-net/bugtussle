@@ -1,0 +1,10 @@
+size 8x3
+cursor 2,5
+pen default
+region 0-2
+modes default
+tabs none
+--- screen
+| x本語  |
+|日x 語  |
+|日 字   |

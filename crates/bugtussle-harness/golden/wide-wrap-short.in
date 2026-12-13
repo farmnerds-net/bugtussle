@@ -1,0 +1,4 @@
+# A wide character that does not fit in the last column wraps whole; the column stays blank and the line is marked wrapped.
+size 7x3
+---
+abcdef日x\r\n\e[?7labcdef日x

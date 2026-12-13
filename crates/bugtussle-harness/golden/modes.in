@@ -1,0 +1,4 @@
+# Mode flags programs commonly set.
+size 8x2
+---
+\e[?1h\e[?25l\e[?1004h\e[?2004h\e[?1000h\e[?1006h\e[?2026h\e=\e[20h

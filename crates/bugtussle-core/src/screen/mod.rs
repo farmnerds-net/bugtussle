@@ -244,6 +244,14 @@ impl Screen {
         (self.top, self.bottom)
     }
 
+    /// The columns that have a tab stop, left to right, counted from 0.
+    pub fn tab_stops(&self) -> impl Iterator<Item = usize> + '_ {
+        self.tab_stops
+            .iter()
+            .enumerate()
+            .filter_map(|(col, &set)| set.then_some(col))
+    }
+
     /// Whether the alternate screen is being shown.
     pub fn is_alternate(&self) -> bool {
         self.alternate_active

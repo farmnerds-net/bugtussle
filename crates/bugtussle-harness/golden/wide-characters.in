@@ -1,0 +1,4 @@
+# CJK characters take two cells; one that does not fit wraps whole.
+size 7x3
+---
+日本語x漢字

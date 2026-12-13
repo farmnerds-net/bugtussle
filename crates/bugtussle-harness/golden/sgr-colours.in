@@ -1,0 +1,4 @@
+# Sixteen, 256 and true colours, in semicolon and colon forms.
+size 12x3
+---
+\e[31ma\e[92mb\e[44mc\e[105md\e[m\r\n\e[38;5;200ma\e[48;5;17mb\e[38:5:42mc\e[m\r\n\e[38;2;1;2;3ma\e[48:2::10:20:30mb\e[58:2::255:0:0;4:3mc\e[39;49;59md

@@ -1,0 +1,10 @@
+size 12x3
+cursor 1,5
+pen default
+region 0-2
+modes default
+tabs 8
+--- screen
+|hello       |
+|world       |
+|            |

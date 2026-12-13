@@ -1,0 +1,13 @@
+size 6x3
+cursor 2,4
+pen default
+region 0-2
+modes default
+tabs none
+--- scrollback (2)
+|one   |
+|two   |
+--- screen
+|three |
+|four  |
+|five  |

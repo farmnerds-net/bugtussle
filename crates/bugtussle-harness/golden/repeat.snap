@@ -1,0 +1,10 @@
+size 6x3
+cursor 2,4
+pen default
+region 0-2
+modes default
+tabs none
+--- screen
+|abbbbb| wrapped
+|bb    |
+|日日  |

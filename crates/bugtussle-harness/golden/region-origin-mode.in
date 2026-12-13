@@ -1,0 +1,4 @@
+# Origin mode addresses rows relative to the scroll region.
+size 8x6
+---
+\e[3;5r\e[?6h\e[1;1HA\e[3;3HB\e[9;1HC

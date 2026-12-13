@@ -1,0 +1,14 @@
+size 8x3
+cursor 1,0
+pen default
+region 0-2
+modes default
+tabs none
+--- screen
+|ab      |
+|        |
+|        |
+--- styles
+0: 0-1 fg=1 underline bold
+0: 2-7 bg=4
+1: 0-1 bg=4

@@ -1,0 +1,4 @@
+# Default tab stops every 8 columns; HTS sets one, TBC clears, CBT goes back.
+size 24x4
+---
+a\tb\tc\r\n\e[5G\eH\r\tX\tY\r\n\e[3g\tZ\r\n\e[20G\e[2ZW

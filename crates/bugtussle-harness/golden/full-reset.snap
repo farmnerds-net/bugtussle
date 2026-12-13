@@ -1,0 +1,10 @@
+size 8x3
+cursor 0,1
+pen default
+region 0-2
+modes default
+tabs none
+--- screen
+|q       |
+|        |
+|        |

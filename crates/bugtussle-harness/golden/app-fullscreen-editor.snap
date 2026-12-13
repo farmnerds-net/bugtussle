@@ -1,0 +1,19 @@
+size 20x6
+cursor 0,11
+pen default
+region 0-5
+modes default
+tabs 8,16
+screen alternate
+--- screen
+|fn main() {}        |
+|~                   |
+|~                   |
+|~                   |
+| main.rs     1,1 All|
+|-- INSERT --        |
+--- styles
+1: 0 fg=12
+2: 0 fg=12
+3: 0 fg=12
+4: 0-19 inverse

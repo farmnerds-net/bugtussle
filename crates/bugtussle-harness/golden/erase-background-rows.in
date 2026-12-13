@@ -1,0 +1,4 @@
+# Whole rows blanked by scrolling, ED and IL take the current background colour.
+size 6x5
+---
+a\r\nb\r\nc\r\nd\r\ne\e[44m\n\e[2;1H\e[L\e[42m\e[4;1H\e[J\e[m

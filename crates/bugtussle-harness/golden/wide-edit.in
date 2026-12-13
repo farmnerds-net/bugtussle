@@ -1,0 +1,4 @@
+# Deleting and inserting through a wide character never leaves half of one.
+size 8x3
+---
+a日本b\r\na日本b\r\na日本b\e[1;3H\e[P\e[2;3H\e[@\e[3;5H\e[K

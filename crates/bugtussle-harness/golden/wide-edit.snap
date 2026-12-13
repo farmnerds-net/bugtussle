@@ -1,0 +1,10 @@
+size 8x3
+cursor 2,4
+pen default
+region 0-2
+modes default
+tabs none
+--- screen
+|a 本b   |
+|a   本b |
+|a日     |

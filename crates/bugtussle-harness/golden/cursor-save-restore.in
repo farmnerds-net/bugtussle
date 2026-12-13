@@ -1,0 +1,4 @@
+# DECSC and DECRC carry position and style.
+size 10x3
+---
+\e[2;3H\e[1;31m\e7\e[3;8H\e[mx\e8y

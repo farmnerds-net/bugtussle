@@ -1,0 +1,4 @@
+# 1049 switches to a cleared alternate screen and back, restoring the cursor.
+size 10x3
+---
+primary\e[?1049h\e[Halt one\r\nalt two\e[?1049l!

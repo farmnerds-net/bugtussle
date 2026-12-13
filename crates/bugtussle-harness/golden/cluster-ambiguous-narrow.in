@@ -1,0 +1,4 @@
+# East Asian ambiguous characters are one cell by default.
+size 8x2
+---
+─°α|

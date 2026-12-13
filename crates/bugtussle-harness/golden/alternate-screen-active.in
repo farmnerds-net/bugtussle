@@ -1,0 +1,4 @@
+# While the alternate screen is up, nothing reaches the scrollback.
+size 8x2
+---
+main\e[?1049h\e[H1\r\n2\r\n3\r\n4

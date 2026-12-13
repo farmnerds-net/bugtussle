@@ -1,0 +1,4 @@
+# A tmux-like split: line-drawn divider, a status line, and a scroll region for the top pane.
+size 20x6
+---
+\e[H\e[2J\e[1;4r\e[1;1Hleft pane\e[1;11H\e(0x\e(Bright\e[2;11H\e(0x\e(B\e[3;11H\e(0x\e(B\e[4;11H\e(0x\e(B\e[r\e[5;1H\e(0qqqqqqqqqqvqqqqqqqqq\e(B\e[6;1H\e[30;42m[0] 0:bash*         \e[m\e[1;4r\e[4;1H\nscrolled

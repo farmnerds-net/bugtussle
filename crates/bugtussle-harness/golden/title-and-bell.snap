@@ -1,0 +1,11 @@
+size 8x2
+cursor 0,0
+pen default
+region 0-1
+modes default
+tabs none
+title "café 日"
+bells 2
+--- screen
+|        |
+|        |

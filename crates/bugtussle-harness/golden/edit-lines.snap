@@ -1,0 +1,13 @@
+size 6x6
+cursor 4,0
+pen default
+region 1-4
+modes default
+tabs none
+--- screen
+|1     |
+|2     |
+|      |
+|3     |
+|      |
+|6     |

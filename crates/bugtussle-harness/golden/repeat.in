@@ -1,0 +1,4 @@
+# REP repeats the last printed character, wrapping like normal text.
+size 6x3
+---
+ab\e[6b\r\n日\e[b

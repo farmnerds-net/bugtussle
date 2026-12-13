@@ -1,0 +1,4 @@
+# Erased cells take the current background colour and drop other attributes.
+size 8x3
+---
+\e[1;4;31mabcdefgh\e[44m\e[1;3H\e[K\e[2;1H\e[2X\e[m

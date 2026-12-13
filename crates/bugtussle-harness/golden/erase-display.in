@@ -1,0 +1,4 @@
+# ED 0, 1 and 2 erase from, to and around the cursor.
+size 6x4
+---
+aaaaaa\r\nbbbbbb\r\ncccccc\r\ndddddd\e[2;3H\e[1J\e[3;4H\e[J

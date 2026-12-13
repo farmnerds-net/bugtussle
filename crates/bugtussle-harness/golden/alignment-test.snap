@@ -1,0 +1,10 @@
+size 6x3
+cursor 0,0
+pen fg=1
+region 0-2
+modes default
+tabs none
+--- screen
+|EEEEEE|
+|EEEEEE|
+|EEEEEE|

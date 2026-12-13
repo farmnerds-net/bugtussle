@@ -1,0 +1,4 @@
+# Lines pushed off the top of the primary screen are kept.
+size 6x3
+---
+one\r\ntwo\r\nthree\r\nfour\r\nfive

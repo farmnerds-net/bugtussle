@@ -13,3 +13,4 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+bugtussle-core = { path = "../bugtussle-core" }

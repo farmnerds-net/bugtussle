@@ -1,0 +1,10 @@
+size 8x3
+cursor 0,7 pending-wrap
+pen default
+region 0-2
+modes default
+tabs none
+--- screen
+|abcdefgh|
+|        |
+|        |
