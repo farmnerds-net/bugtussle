@@ -1,0 +1,14 @@
+size 8x2
+cursor 0,4
+pen default
+region 0-1
+modes default
+tabs none
+replies \e[0;1;4;31m\e[0;1m\e[0m\e[0;21;38:5:100;48:2::1:2:3m
+--- screen
+|abcd    |
+|        |
+--- styles
+0: 0 fg=1 underline bold
+0: 1 bold
+0: 3 fg=100 bg=#010203 underline=double

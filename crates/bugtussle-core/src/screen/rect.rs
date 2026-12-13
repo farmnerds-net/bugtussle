@@ -11,7 +11,7 @@
 //! differences noted where they are.
 
 use super::checksum::Rect;
-use super::{Cell, CellKind, Color, Protection, Row, Screen, Style};
+use super::{Cell, CellKind, Color, Protection, Row, Screen, Style, Underline};
 use crate::parser::Params;
 use crate::width::char_width;
 
@@ -37,6 +37,57 @@ fn split_at_edges(row: &mut Row, left: usize, right: usize, keep: impl Fn(&Cell)
                 cells[half] = cleared(&cells[half]);
             }
         }
+    }
+}
+
+/// DECCARA's attributes: the SGR numbers for bold, underline, blink,
+/// inverse and invisible, the numbers that end each, and 0 for the first
+/// four off (xterm's `SGR_MASK`; invisible is not in it).
+fn set_attribute(style: &mut Style, change: u16) {
+    match change {
+        0 => {
+            style.bold = false;
+            style.underline = Underline::None;
+            style.blink = false;
+            style.inverse = false;
+        }
+        1 => style.bold = true,
+        // A cell underlined some other way stays underlined that way.
+        4 if style.underline == Underline::None => style.underline = Underline::Single,
+        5 => style.blink = true,
+        7 => style.inverse = true,
+        8 => style.hidden = true,
+        22 => style.bold = false,
+        24 => style.underline = Underline::None,
+        25 => style.blink = false,
+        27 => style.inverse = false,
+        28 => style.hidden = false,
+        _ => {}
+    }
+}
+
+/// DECRARA's attributes: the same five, each turned over, and 0 for the
+/// first four at once. There are no numbers for "off".
+fn toggle_attribute(style: &mut Style, change: u16) {
+    let flip_underline = |style: &mut Style| {
+        style.underline = match style.underline {
+            Underline::None => Underline::Single,
+            _ => Underline::None,
+        };
+    };
+    match change {
+        0 => {
+            style.bold = !style.bold;
+            flip_underline(style);
+            style.blink = !style.blink;
+            style.inverse = !style.inverse;
+        }
+        1 => style.bold = !style.bold,
+        4 => flip_underline(style),
+        5 => style.blink = !style.blink,
+        7 => style.inverse = !style.inverse,
+        8 => style.hidden = !style.hidden,
+        _ => {}
     }
 }
 
@@ -176,6 +227,61 @@ impl Screen {
             split_at_edges(row, left, left + cols - 1, |_| false);
             for (cell, copy) in row.cells[left..left + cols].iter_mut().zip(cells) {
                 *cell = copy;
+            }
+        }
+    }
+
+    /// DECCARA, `CSI Pt ; Pl ; Pb ; Pr ; Ps.. $ r`, and with `toggle`
+    /// DECRARA, `.. $ t`: change the rendition of what is on the screen.
+    ///
+    /// DECSACE decides what the four numbers mean. As a rectangle they
+    /// are one, and cells nothing was written to become blanks in it. As
+    /// a stream, the default, they are the first and the last character:
+    /// the first line is changed from the left number on, the last up to
+    /// the right number, lines between whole, and cells nothing was
+    /// written to are passed over. The stream runs along the lines of the
+    /// screen even in origin mode, as in xterm.
+    pub(super) fn change_attributes(&mut self, params: &Params, toggle: bool) {
+        if self.level < 4 {
+            return;
+        }
+        let Some(rect) = self.rect(params, 0) else {
+            return;
+        };
+        let exact = self.attribute_change_extent == 2;
+        let last_col = self.cols - 1;
+        // The attributes, in the order given. A place left empty is not
+        // a zero here: xterm passes over it.
+        let changes: Vec<u16> = (4..params.len())
+            .filter(|&index| params.is_given(index))
+            .map(|index| params.get_or(index, 0))
+            .collect();
+        let rows = self.grid.iter_mut().enumerate();
+        for (index, row) in rows.take(rect.bottom + 1).skip(rect.top) {
+            let left = if exact || index == rect.top {
+                rect.left
+            } else {
+                0
+            };
+            let right = if exact || index == rect.bottom {
+                rect.right
+            } else {
+                last_col
+            };
+            for cell in &mut row.cells[left..=right] {
+                if cell.is_unwritten() {
+                    if !exact {
+                        continue;
+                    }
+                    *cell = cleared(cell);
+                }
+                for &change in &changes {
+                    if toggle {
+                        toggle_attribute(&mut cell.style, change);
+                    } else {
+                        set_attribute(&mut cell.style, change);
+                    }
+                }
             }
         }
     }

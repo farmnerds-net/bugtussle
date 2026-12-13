@@ -59,7 +59,8 @@ fn sgr_parameters(style: &Style) -> String {
     out.push_str(match style.underline {
         Underline::None => "",
         Underline::Single => ";4",
-        Underline::Double => ";4:2",
+        // xterm's number for it, in its status string and its SGR report.
+        Underline::Double => ";21",
         Underline::Curly => ";4:3",
         Underline::Dotted => ";4:4",
         Underline::Dashed => ";4:5",
@@ -80,6 +81,32 @@ fn sgr_parameters(style: &Style) -> String {
     push_color(&mut out, style.bg, 40);
     push_color(&mut out, style.underline_color, 50);
     out
+}
+
+/// What `style` and `other` have in common: an attribute both have, a
+/// colour or kind of underline both have the same. Everything else is as
+/// in a reset.
+fn shared(style: Style, other: &Style) -> Style {
+    let same_color = |a: Color, b: Color| if a == b { a } else { Color::Default };
+    Style {
+        fg: same_color(style.fg, other.fg),
+        bg: same_color(style.bg, other.bg),
+        underline_color: same_color(style.underline_color, other.underline_color),
+        underline: if style.underline == other.underline {
+            style.underline
+        } else {
+            Underline::None
+        },
+        bold: style.bold && other.bold,
+        dim: style.dim && other.dim,
+        italic: style.italic && other.italic,
+        blink: style.blink && other.blink,
+        inverse: style.inverse && other.inverse,
+        hidden: style.hidden && other.hidden,
+        strikethrough: style.strikethrough && other.strikethrough,
+        overline: style.overline && other.overline,
+        protected: style.protected && other.protected,
+    }
 }
 
 /// The crate version as one number, for the secondary device attributes:
@@ -124,6 +151,25 @@ impl Screen {
             }
             _ => {}
         }
+    }
+
+    /// XTREPORTSGR, `CSI Pt ; Pl ; Pb ; Pr # |`: the rendition every cell
+    /// of the rectangle shares, as the parameters of the SGR that sets it.
+    /// A rectangle that is none reports a reset, as in xterm, which then
+    /// has looked at no cell.
+    ///
+    /// Allowed without asking: the reply holds digits and separators and
+    /// tells a program how cells are drawn, never what is written in them.
+    pub(super) fn report_rendition(&mut self, params: &Params) {
+        let common = self.rect(params, 0).and_then(|rect| {
+            self.grid[rect.top..=rect.bottom]
+                .iter()
+                .flat_map(|row| &row.cells[rect.left..=rect.right])
+                .map(|cell| cell.style)
+                .reduce(|common, style| shared(common, &style))
+        });
+        let parameters = sgr_parameters(&common.unwrap_or_default());
+        self.reply(&format!("\x1b[{parameters}m"));
     }
 
     /// Primary device attributes, `CSI c`: a VT220 with ANSI colour.

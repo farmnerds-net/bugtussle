@@ -1719,6 +1719,8 @@ impl Perform for Screen {
             (b"$", b'z') => self.erase_rectangle(params),
             (b"$", b'{') => self.selective_erase_rectangle(params),
             (b"$", b'v') => self.copy_rectangle(params),
+            (b"$", b'r') => self.change_attributes(params, false),
+            (b"$", b't') => self.change_attributes(params, true),
             (b"*", b'x') => self.select_attribute_change_extent(params),
             (b"", b'X') => {
                 let Cursor { row, col, .. } = self.cursor;
@@ -1770,6 +1772,7 @@ impl Perform for Screen {
             (b">", b'T') => self.title_mode(params, false),
             (b"*", b'y') => self.report_checksum(params),
             (b"#", b'y') => self.select_checksum_extension(params),
+            (b"#", b'|') => self.report_rendition(params),
             (b"!", b'p') => self.soft_reset(),
             (b"*", b'|') => self.set_lines_per_screen(params),
             (b"\"", b'p') => self.set_conformance_level(params),

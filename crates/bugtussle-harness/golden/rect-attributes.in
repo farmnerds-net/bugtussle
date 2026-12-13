@@ -1,0 +1,11 @@
+# DECCARA (CSI Pt;Pl;Pb;Pr;Ps $ r) and DECRARA ($ t) change the rendition
+# of what is on the screen. In stream mode, the default, the numbers are
+# the first and last character: bold runs from "k" to the end of its line
+# and on to "s". After DECSACE 2 (CSI 2 * x) they are a rectangle:
+# inverse is toggled on "bc" and "jk", and the two cells nothing was
+# written to at the end of the last line become underlined blanks.
+size 8x3
+---
+abcdefgh\r\nijklmnop\r\nqrstuv
+\e[2;3;3;3;1$r
+\e[2*x\e[1;2;2;3;7$t\e[3;7;3;8;4$r
