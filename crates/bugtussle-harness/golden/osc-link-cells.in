@@ -1,0 +1,5 @@
+# Both halves of a wide character join the link, erased cells leave it, inserted blanks are not part of it, and the link follows its cells through a reflow and into the scrollback.
+size 10x3
+---
+\e]8;;http://x\a日本ab\e]8;;\acd\e[1;4H\e[1X\e[1;7H\e[1@\r\n
+12345678\e]8;;http://w\awrap\e]8;;\a!\R{6x3}

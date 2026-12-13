@@ -1,0 +1,13 @@
+size 12x3
+cursor 0,8
+pen default
+region 0-2
+modes default
+tabs 8
+link http://x
+--- screen
+|yesstill    |
+|no          |
+|            |
+--- links
+0: 0-7 #1 http://x

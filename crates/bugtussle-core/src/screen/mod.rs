@@ -21,10 +21,14 @@ mod resize;
 mod sgr;
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 use unicode_segmentation::UnicodeSegmentation;
 
-pub use cell::{Cell, CellKind, Color, MAX_CLUSTER_EXTRA_BYTES, Row, Style, Underline};
+pub use cell::{
+    Cell, CellKind, Color, Hyperlink, MAX_CLUSTER_EXTRA_BYTES, MAX_LINK_ID_BYTES,
+    MAX_LINK_URI_BYTES, Row, Style, Underline,
+};
 pub use palette::{Dynamic, Palette, Rgb, Theme};
 pub use report::MAX_PENDING_REPLY_BYTES;
 
@@ -66,10 +70,11 @@ enum Charset {
 }
 
 /// What DECSC saves and DECRC restores.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct SavedCursor {
     cursor: Cursor,
     pen: Style,
+    link: Option<Arc<Hyperlink>>,
     origin: bool,
     charsets: [Charset; 2],
     active_charset: usize,
@@ -157,6 +162,11 @@ pub struct Screen {
     cursor: Cursor,
     /// The style applied to printed characters.
     pen: Style,
+    /// The hyperlink printed characters become part of, set by OSC 8.
+    link: Option<Arc<Hyperlink>>,
+    /// How many links without an id have been opened. Each gets the next
+    /// number, so the cells of one such link can be told from another's.
+    link_runs: u64,
     /// Saved cursors, one for the primary screen and one for the alternate.
     saved: [Option<SavedCursor>; 2],
 
@@ -213,6 +223,8 @@ impl Screen {
             alternate_active: false,
             cursor: Cursor::default(),
             pen: Style::default(),
+            link: None,
+            link_runs: 0,
             saved: [None, None],
             top: 0,
             bottom: rows - 1,
@@ -302,6 +314,12 @@ impl Screen {
     /// The window title set by the program.
     pub fn title(&self) -> &str {
         &self.title
+    }
+
+    /// The hyperlink the next printed character will be part of: the one
+    /// opened by OSC 8 and not yet closed.
+    pub fn hyperlink(&self) -> Option<&Hyperlink> {
+        self.link.as_deref()
     }
 
     /// The colours in effect: the theme, with the changes programs have made
@@ -404,6 +422,33 @@ impl Screen {
                 }
                 if cell.extra().len() > MAX_CLUSTER_EXTRA_BYTES {
                     return Err(format!("row {index} col {col}: cluster too long"));
+                }
+                if !cell.is_normalized() {
+                    return Err(format!("row {index} col {col}: an empty out-of-line part"));
+                }
+                if cell.kind == CellKind::WideSpacer && cell.link() != row.cells[col - 1].link() {
+                    return Err(format!(
+                        "row {index} col {col}: the halves of a wide character are in different links"
+                    ));
+                }
+                if let Some(link) = cell.link() {
+                    if cell.is_unwritten() {
+                        return Err(format!(
+                            "row {index} col {col}: an erased cell is in a link"
+                        ));
+                    }
+                    let plain = |text: &str| text.bytes().all(|byte| (0x20..0x7F).contains(&byte));
+                    let uri_ok = !link.uri().is_empty()
+                        && link.uri().len() <= MAX_LINK_URI_BYTES
+                        && plain(link.uri());
+                    let id_ok = link.id().is_none_or(|id| {
+                        !id.is_empty() && id.len() <= MAX_LINK_ID_BYTES && plain(id)
+                    });
+                    if !uri_ok || !id_ok {
+                        return Err(format!(
+                            "row {index} col {col}: a link this terminal should not keep"
+                        ));
+                    }
                 }
             }
         }
@@ -601,6 +646,11 @@ impl Screen {
         let blank = self.blank_cell();
         let cols = self.cols;
         let line = &mut self.grid[row];
+        // A wide character cut by either end of the deleted range goes
+        // entirely. Without this, the left half of one and the right half of
+        // another could be shifted together and look like one character.
+        line.split_wide(col);
+        line.split_wide(col + count);
         line.cells[col..].rotate_left(count);
         for cell in &mut line.cells[cols - count..] {
             *cell = blank.clone();
@@ -635,6 +685,7 @@ impl Screen {
         self.saved[usize::from(self.alternate_active)] = Some(SavedCursor {
             cursor: self.cursor,
             pen: self.pen,
+            link: self.link.clone(),
             origin: self.modes.origin,
             charsets: self.charsets,
             active_charset: self.active_charset,
@@ -642,10 +693,11 @@ impl Screen {
     }
 
     fn restore_cursor(&mut self) {
-        match self.saved[usize::from(self.alternate_active)] {
+        match self.saved[usize::from(self.alternate_active)].clone() {
             Some(saved) => {
                 self.cursor = saved.cursor;
                 self.pen = saved.pen;
+                self.link = saved.link;
                 self.modes.origin = saved.origin;
                 self.charsets = saved.charsets;
                 self.active_charset = saved.active_charset;
@@ -654,6 +706,7 @@ impl Screen {
             None => {
                 self.cursor = Cursor::default();
                 self.pen = Style::default();
+                self.link = None;
                 self.modes.origin = false;
                 self.charsets = [Charset::Ascii; 2];
                 self.active_charset = 0;
@@ -830,9 +883,13 @@ impl Screen {
             return;
         }
         let style = self.grid[row].cells[col].style;
+        let link = self.grid[row].cells[col].link_handle();
         let line = &mut self.grid[row];
         line.cells[col].kind = CellKind::Wide;
         line.cells[col + 1] = Cell::new(' ', style, CellKind::WideSpacer);
+        if let Some(link) = link {
+            line.cells[col + 1].set_link(link);
+        }
         line.fix_wide();
         self.advance(2, col);
     }
@@ -957,6 +1014,11 @@ impl Screen {
             line.cells[col + 1] = Cell::new(' ', pen, CellKind::WideSpacer);
         } else {
             line.cells[col] = Cell::new(c, pen, CellKind::Normal);
+        }
+        if let Some(link) = &self.link {
+            for cell in &mut line.cells[col..col + width] {
+                cell.set_link(Arc::clone(link));
+            }
         }
         // Overwriting half of a wide character blanks the other half.
         let start = col.saturating_sub(1);

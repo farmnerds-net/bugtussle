@@ -1,0 +1,4 @@
+# A full reset closes the open link.
+size 12x2
+---
+\e]8;;http://y\aopen\ecgone

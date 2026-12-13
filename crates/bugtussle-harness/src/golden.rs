@@ -12,7 +12,9 @@
 use std::fmt::Write as _;
 
 use bugtussle_core::Terminal;
-use bugtussle_core::screen::{CellKind, Color, Modes, Rgb, Row, Screen, Style, Underline};
+use bugtussle_core::screen::{
+    CellKind, Color, Hyperlink, Modes, Rgb, Row, Screen, Style, Underline,
+};
 
 /// One golden case: a screen and the bytes to feed it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -409,6 +411,46 @@ fn push_clusters(out: &mut String, label: &str, row: &Row) {
     }
 }
 
+/// A hyperlink as the snapshot shows it: the id if the program gave one,
+/// then the address.
+fn describe_link(link: &Hyperlink) -> String {
+    match link.id() {
+        Some(id) => format!("id={id} {}", link.uri()),
+        None => link.uri().to_owned(),
+    }
+}
+
+/// Runs of cells in the same hyperlink. Links are numbered in the order
+/// they first appear, so one link seen in two places shows one number, and
+/// two links to the same address with no id show two.
+fn push_links(out: &mut String, label: &str, row: &Row, seen: &mut Vec<Hyperlink>) {
+    let cells = row.cells();
+    let mut start = 0;
+    while start < cells.len() {
+        let link = cells[start].link();
+        let mut end = start;
+        while end + 1 < cells.len() && cells[end + 1].link() == link {
+            end += 1;
+        }
+        if let Some(link) = link {
+            let number = match seen.iter().position(|known| known == link) {
+                Some(index) => index + 1,
+                None => {
+                    seen.push(link.clone());
+                    seen.len()
+                }
+            };
+            let range = if start == end {
+                start.to_string()
+            } else {
+                format!("{start}-{end}")
+            };
+            let _ = writeln!(out, "{label}: {range} #{number} {}", describe_link(link));
+        }
+        start = end + 1;
+    }
+}
+
 /// The colours a program has changed from the theme's, as
 /// `index=#rrggbb`, then `fg=`, `bg=` and `cursor=`.
 fn changed_colors(screen: &Screen) -> String {
@@ -477,6 +519,9 @@ pub fn snapshot(term: &Terminal) -> String {
     if screen.cursor_style() != 0 {
         let _ = writeln!(out, "cursor-style {}", screen.cursor_style());
     }
+    if let Some(link) = screen.hyperlink() {
+        let _ = writeln!(out, "link {}", describe_link(link));
+    }
     let colors = changed_colors(screen);
     if !colors.is_empty() {
         let _ = writeln!(out, "colors {colors}");
@@ -503,15 +548,19 @@ pub fn snapshot(term: &Terminal) -> String {
 
     let mut styles = String::new();
     let mut clusters = String::new();
+    let mut links = String::new();
+    let mut seen_links = Vec::new();
     for (index, row) in scrollback.iter().enumerate() {
         let label = format!("sb{index}");
         push_styles(&mut styles, &label, row);
         push_clusters(&mut clusters, &label, row);
+        push_links(&mut links, &label, row, &mut seen_links);
     }
     for (index, row) in rows.iter().enumerate() {
         let label = index.to_string();
         push_styles(&mut styles, &label, row);
         push_clusters(&mut clusters, &label, row);
+        push_links(&mut links, &label, row, &mut seen_links);
     }
     if !styles.is_empty() {
         out.push_str("--- styles\n");
@@ -520,6 +569,10 @@ pub fn snapshot(term: &Terminal) -> String {
     if !clusters.is_empty() {
         out.push_str("--- clusters\n");
         out.push_str(&clusters);
+    }
+    if !links.is_empty() {
+        out.push_str("--- links\n");
+        out.push_str(&links);
     }
     out
 }

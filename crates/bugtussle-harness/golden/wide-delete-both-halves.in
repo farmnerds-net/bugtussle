@@ -1,0 +1,4 @@
+# Deleting from inside one wide character to inside the next removes both: the two halves left over must not pass for one character.
+size 10x2
+---
+a日本b\e[1;3H\e[2P\r\nx日yz本w\e[2;3H\e[4P

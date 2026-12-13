@@ -128,6 +128,12 @@ pub const ALL: &[Workload] = &[
         build: alt_repaint,
     },
     Workload {
+        name: "screen/hyperlinks",
+        about: "every word its own hyperlink, like `ls --hyperlink`",
+        kind: Kind::Screen,
+        build: hyperlinks,
+    },
+    Workload {
         name: "screen/resize_reflow",
         about: "ten resizes of a terminal with a few thousand lines of history",
         kind: Kind::Reflow,
@@ -667,6 +673,25 @@ fn alt_repaint() -> Vec<u8> {
     out.into_bytes()
 }
 
+fn hyperlinks() -> Vec<u8> {
+    let mut rng = Rng::new(12);
+    let mut out = String::with_capacity(TARGET_BYTES + 512);
+    let mut file = 0u32;
+    while out.len() < TARGET_BYTES {
+        let names = rng.between(3, 9);
+        for _ in 0..names {
+            file += 1;
+            let name = rng.pick(WORDS);
+            let _ = write!(
+                out,
+                "\x1b]8;;file://host/home/user/project/{file}/{name}\x1b\\{name}\x1b]8;;\x1b\\  "
+            );
+        }
+        out.push_str("\r\n");
+    }
+    out.into_bytes()
+}
+
 fn reflow_text() -> Vec<u8> {
     let mut rng = Rng::new(11);
     let mut out = String::with_capacity(TARGET_BYTES + 512);
@@ -751,6 +776,7 @@ mod tests {
             ("screen/cursor_motion", 0xCC28CA4F7091081D),
             ("screen/scroll_region", 0x0F7B2879249FD44F),
             ("screen/alt_repaint", 0x2502400322F3A9F8),
+            ("screen/hyperlinks", 0x7D0E3388C5A021DA),
             ("screen/resize_reflow", 0x16331B5D2CFC4A57),
         ];
         let actual: Vec<(&str, u64)> = ALL.iter().map(|w| (w.name, fnv1a(&w.input()))).collect();
@@ -843,6 +869,33 @@ mod tests {
                 terminal.screen().scrollback().len()
             );
         }
+    }
+
+    #[test]
+    fn the_hyperlink_workload_links_its_words_and_scrolls() {
+        let Some(w) = find("screen/hyperlinks") else {
+            panic!("the hyperlink workload is missing");
+        };
+        let (terminal, _) = w.prepare().execute();
+        let screen = terminal.screen();
+        // Most of each line is OSC 8, so there are fewer lines than in the
+        // text workloads, but still far more than a screenful.
+        assert!(
+            screen.scrollback().len() > 300,
+            "{} lines",
+            screen.scrollback().len()
+        );
+        let (mut words, mut linked) = (0, 0);
+        for row in screen.scrollback() {
+            for cell in row.cells() {
+                if !cell.is_blank() {
+                    words += 1;
+                    linked += usize::from(cell.link().is_some());
+                }
+            }
+        }
+        assert!(words > 10_000, "only {words} cells of text");
+        assert_eq!(linked, words, "every cell of a word is in a link");
     }
 
     #[test]

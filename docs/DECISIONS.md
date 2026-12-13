@@ -4,6 +4,65 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T1, hyperlinks)
+
+- **OSC 8 follows "Hyperlinks in terminal emulators"** (Egmont Koblinger),
+  the description every terminal with the feature uses. `OSC 8 ; params ;
+  address` opens a link for the text that follows; an empty address closes
+  it. Each printed cell records the link it is part of.
+- **Which cells are one link.** Cells with the same `id` and the same
+  address, wherever they are. Without an id, the cells of one OSC 8 run:
+  VTE's rule. Two runs to the same address with no id are two links.
+- **Limits, from the same description:** an address up to 2083 bytes and an
+  id up to 250 (VTE's limits). A longer address is not a link. A longer id
+  is dropped and the link kept.
+- **Only printable ASCII is accepted in an address.** The description
+  requires bytes 32 to 126 and calls anything else undefined. Refusing the
+  rest keeps control characters, invisible characters and look-alike
+  letters out of what the user will be shown as the link's target.
+  Programs are expected to percent-encode. To revisit if a real program's
+  links fail in T2's real-app scripts.
+- **An address that is refused closes the open link** rather than leaving
+  it: the text after it must not look like part of the earlier link. A
+  sequence without both separators is not a hyperlink command and changes
+  nothing.
+- **Where the description is silent.** It calls the link "an attribute like
+  colour". So it is saved and restored with the cursor (DECSC, DECRC, and
+  `?1049`), like the colours are. SGR 0 does not close it and a full reset
+  does. `alacritty_terminal` 0.26.0 does the same in all three (read in its
+  source). Erased cells are not part of any link, like they keep no other
+  attribute.
+- **The core does not judge an address.** It keeps what was sent, within the
+  limits above. Which schemes may be opened, Ctrl+click, and showing the
+  address on hover are the application's, in T4.
+- **A bug in existing code, found by the new property test.** Deleting
+  characters from inside one wide character to inside the next left the
+  left half of the first beside the right half of the second, and the two
+  passed for one whole character: the first one stayed on screen when the
+  rule (2026-12-13, screen model) says a wide character that loses a half
+  is removed. Nothing checked which character a half came from. The new
+  consistency rule "both halves of a wide character are in the same link"
+  caught it. Failing test first; the delete now removes a wide character
+  cut at either end before it shifts anything. A model-based property test
+  now covers every row edit (delete, insert, erase) through wide
+  characters, tracking which character each cell came from.
+- **Cells got smaller, not larger.** A link pointer in every cell would
+  have grown the cell from 48 to 56 bytes. Instead the two things only a
+  few cells have, extra cluster characters and a link, moved behind one
+  pointer, and the cell is 40 bytes. A test pins the size.
+- **The benchmark gate earned its keep on its second day.** The first
+  version of this change failed it on five workloads (+5.5% to +13%), and
+  the first attempt at the smaller cell on seven (up to +21%): the
+  profile showed a helper called once per printed character that was not
+  inlined. Checking for a link before calling it brought every workload
+  under the limit (+0.4% to +2.8%, reflow 3.6% faster). No regression was
+  accepted.
+- **A fourteenth benchmark workload, `screen/hyperlinks`**: every word its
+  own link, like `ls --hyperlink`. New, so it has no baseline in this
+  change.
+- **Golden snapshots gained a `link` line and a `--- links` section**,
+  present only when there are links. No existing snapshot changed.
+
 ## 2026-12-13 (T1, OSC colours)
 
 - **The core owns the palette.** `Screen::palette()` holds the theme and, on

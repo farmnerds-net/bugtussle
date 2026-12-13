@@ -53,6 +53,7 @@ tabs none                   columns with a tab stop
 title "t"                   only when a title is set
 bells 1                     only when the bell has rung
 cursor-style 2              only when DECSCUSR set a cursor shape
+link id=k http://x          only when a hyperlink is open: what the next character joins
 colors 1=#0000ff bg=#101010 only when a program changed colours: index, fg, bg or cursor
 replies \e[0n               only when the terminal owes the program replies
 --- scrollback (1)          only when lines have scrolled off
@@ -64,7 +65,13 @@ replies \e[0n               only when the terminal owes the program replies
 0: 0-1 fg=1 bold            row: columns style
 --- clusters                cells holding more than one character
 0,3: U+0065 U+0301          row,col: code points
+--- links                   runs of cells in a hyperlink
+0: 0-1 #1 id=k http://x     row: columns #number [id] address
 ```
+
+Links are numbered in the order they first appear. Cells of one link share a
+number wherever they are; two links to the same address with no id get two
+numbers.
 
 Colours are `default`, a palette index, or `#rrggbb`. Rows in the scrollback
 are labelled `sb0`, `sb1` and so on in the styles and clusters sections. A
