@@ -4,7 +4,7 @@ pen default
 region 0-1
 modes +insert +bracketed-paste
 tabs none
-replies \e[?7;1$y\e[?2004;2$y\e[?2004;1$y\e[?2026;2$y\e[?1049;2$y\e[?99;0$y\e[4;2$y\e[4;1$y\e[3;0$y
+replies \e[?7;1$y\e[?2004;2$y\e[?2004;1$y\e[?2026;2$y\e[?1049;2$y\e[?99;0$y\e[4;2$y\e[4;1$y\e[6;0$y
 --- screen
 |        |
 |        |

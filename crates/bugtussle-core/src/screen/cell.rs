@@ -293,6 +293,11 @@ pub struct Row {
     /// wrapped whole. Reflow drops the padding instead of treating it as a
     /// space the program wrote.
     pub(crate) pad: bool,
+    /// Autowrap continued this line on the next at the right margin rather
+    /// than the edge of the screen. Reverse wrap goes back over such a
+    /// line; reflow and copying do not join it to the next, because text
+    /// between margins is laid out in a column.
+    pub(crate) turned: bool,
     /// What the shell said about this line with OSC 133.
     pub(crate) marks: Marks,
 }
@@ -303,6 +308,7 @@ impl Row {
             cells: vec![Cell::blank(bg); cols],
             wrapped: false,
             pad: false,
+            turned: false,
             marks: Marks::default(),
         }
     }
@@ -326,6 +332,12 @@ impl Row {
         self.wrapped && self.pad
     }
 
+    /// Whether autowrap continued this line on the next, at the edge of
+    /// the screen or at the right margin.
+    pub(crate) fn continues(&self) -> bool {
+        self.wrapped || self.turned
+    }
+
     /// The marks the shell put on this line with OSC 133.
     pub fn marks(&self) -> Marks {
         self.marks
@@ -335,6 +347,7 @@ impl Row {
     pub(crate) fn clear_wrap(&mut self) {
         self.wrapped = false;
         self.pad = false;
+        self.turned = false;
     }
 
     /// The text of the line, with trailing blanks removed.

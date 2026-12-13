@@ -1,0 +1,10 @@
+size 8x2
+cursor 0,0
+pen default
+region 0-1
+modes +application-keypad +keyboard-locked -send-receive +smooth-scroll +backarrow-sends-backspace
+tabs none
+replies \e[?66;1$y\e[?67;1$y\e[?4;1$y
+--- screen
+|        |
+|        |

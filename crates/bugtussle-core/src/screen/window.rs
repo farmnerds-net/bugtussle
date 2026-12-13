@@ -284,6 +284,15 @@ impl Screen {
         });
     }
 
+    /// Ask the application for this many rows, keeping the columns: what
+    /// DECSNLS does.
+    pub(super) fn request_rows(&mut self, rows: u16) {
+        self.request(WindowRequest::ResizeCells {
+            rows: Dimension::To(rows),
+            cols: Dimension::Keep,
+        });
+    }
+
     /// `CSI > Pm t` (set) and `CSI > Pm T` (reset): XTSMTITLE and
     /// XTRMTITLE. With no parameter both go back to the starting modes.
     pub(super) fn title_mode(&mut self, params: &Params, set: bool) {

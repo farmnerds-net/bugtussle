@@ -1,0 +1,6 @@
+# The modes the input encoder will read: keyboard lock (KAM), local echo
+# (SRM reset), smooth scroll, backarrow sends backspace, and the numeric
+# keypad mode (?66), which is the application keypad under another number.
+size 8x2
+---
+\e[2h\e[12l\e[?4h\e[?67h\e[?66h\e[?66$p\e[?67$p\e[?4$p

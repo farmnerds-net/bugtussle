@@ -13,7 +13,7 @@ T0's is in [docs/reports/T0.md](reports/T0.md).
 
 | T2 gate item | State |
 | --- | --- |
-| esctest2: live on Linux; on Windows the recorded run replayed into the core with identical replies and screens; every skip listed with a reason | Linux: runs in CI on every pull request. 381 pass, 222 fail, 37 are set aside by esctest2 itself, 0 skipped. Windows: the recorder and the replay job are not built yet |
+| esctest2: live on Linux; on Windows the recorded run replayed into the core with identical replies and screens; every skip listed with a reason | Linux: runs in CI on every pull request. 416 pass, 183 fail, 37 are set aside by esctest2 itself, 4 skipped with reasons (`esctest2/skipped.txt`). Windows: the recorder and the replay job are not built yet |
 | Every real-app script passes on Linux and Windows, headless | Not started |
 | Still no renderer code | Enforced in CI |
 
@@ -28,7 +28,7 @@ J.D. settled how esctest2 counts on Windows (2026-12-13): record the Linux run, 
 | `bugtussle-pty`: ConPTY on Windows, the Unix PTY elsewhere | Unix PTY done and tested with real programs on Linux; ConPTY next |
 | esctest2 runner in the harness, run from CI at a pinned commit (it is GPL: run as a program, never copied) | Done. The failing tests are listed in `crates/bugtussle-harness/esctest2/failing.txt`, which may only shrink |
 | esctest2 on Windows: record the Linux run (bytes sent, replies, screens) and replay it into the core in the Windows job | Not started |
-| Work the esctest2 failing list down to nothing | 222 to go (281 at the start). Done: soft reset, window operations and titles, conformance level, 132-column mode. Largest groups left: rectangle operations (71), colour reports (27), protected erase (25), mode reports (22), SGR reports (15). The two device-attribute tests wait for a decision on what to claim (see DECISIONS, 2026-12-13, conformance level) |
+| Work the esctest2 failing list down to nothing | 183 to go (281 at the start). Done: soft reset, window operations and titles, conformance level, 132-column mode, mode reports, reverse wrap. Four tests moved to the skip list: they ask for a printer, national character sets and a Hebrew keyboard to be reported as present. Largest groups left: rectangle operations (71), colour reports (27), protected erase (25), SGR reports (15). The two status-string tests left (DECSCA, DECSACE) go with protection and the rectangle operations. The two device-attribute tests wait for a decision on what to claim (see DECISIONS, 2026-12-13, conformance level) |
 | Real-app scripts (the spec's list of programs) driving a real PTY | The driver is in place (`harness::session`); no scripts yet |
 | Recorded-session replay | Not started |
 | vttest, scripted where possible | Not started |
@@ -73,6 +73,7 @@ faster scrolling (T5), a palette-changed signal for the renderer (T3).
 - The Release workflow has run end to end (2026-12-13, on J.D.'s tag pushes): it created the releases and attached Windows and Linux builds.
 - Tags and releases put right by J.D. (2026-12-13): `v0.0.0` on `577c885`, `v0.1.0` on `66bcd73`, both published with builds and their reports as notes.
 - Release workflow: a draft left behind by a moved tag is published again, not reused as a draft. The logic moved to `scripts/release-create.sh`, tested in CI against a stand-in for `gh`.
+- T2: mode reports as xterm gives them (permanently reset modes, keyboard lock, send/receive, smooth scroll, backarrow key, numeric keypad), reverse wrap (`?45`, `?1045`), the tab fix for old curses (`?41`), DECSNLS and four more status strings. 35 more esctest2 tests pass and 4 are skipped with reasons: 183 left.
 - T2: the conformance level (DECSCL) with the features that depend on it, 132-column mode (DECCOLM) as a resize request, clipboard data decoded the way xterm decodes it, and pretend clipboards in the session. 8 more esctest2 tests pass: 222 left.
 - T2: window operations (XTWINOPS), the title stack and title modes. Requests go to the application and are off by default, as are title reports. 29 more esctest2 tests pass: 230 left.
 - T2: the soft reset (DECSTR), and both resets now put the numbered colours back as xterm does. 22 esctest2 tests fixed: 259 left.
@@ -90,6 +91,7 @@ Every test or golden screen whose expected output changed after it was merged, f
 | --- | --- | --- |
 | Core test `a_full_reset_keeps_colour_changes` and golden `osc-color-full-reset` | A full reset now puts the numbered colours back; the text, background and cursor colours still stay | T1 assumed xterm keeps them, from its terminfo entry sending OSC 104 after `ESC c`. xterm's source (`ReallyReset`, patch 414) resets them on every reset |
 | Core test `data_that_is_not_base64_is_ignored` (replaced by two tests), one entry of `a_letter_outside_the_set_makes_the_sequence_invalid`, and golden `osc-clipboard-write` | OSC 52 data with stray characters is now decoded, skipping them, instead of being ignored. Data with no base64 character at all is still ignored | T1 believed xterm clears the selection on anything but clean base64. xterm's source (`AppendToSelectionBuffer`) decodes the alphabet's characters and skips the rest, and esctest2 depends on it: under Python 3 it sends a stray apostrophe after its data |
+| Core test `ansi_mode_requests` and golden `report-modes` | The mode asked about as "one the terminal does not have" is now ANSI mode 6, not 2 or 3. Modes 2 and 3 now answer 2, "reset" | T1 knew only insert mode and newline mode. xterm answers for the keyboard lock (2), which BugTussle now has, and for control representation mode (3), which it reports as reset and never sets. The point of both expectations, that an unknown mode answers 0, is kept with a number nobody defines |
 
 ## Parked
 

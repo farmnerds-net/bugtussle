@@ -267,6 +267,20 @@ fn switching_to_132_columns_resizes_before_the_next_question() {
 }
 
 #[test]
+fn setting_the_lines_per_screen_resizes_before_the_next_question() {
+    // DECSNLS ends in `|`, not in a letter. The size asked for in the same
+    // write is answered from after the change.
+    let mut session = windowed(
+        "stty raw -echo; printf '\\033[30*|\\033[18t'; \
+         tall=$(dd bs=1 count=10 2>/dev/null); stty sane; \
+         printf '[%s]\\n' \"$(printf %s \"$tall\" | tr '\\033' E)\"; read line",
+    );
+    session.wait_for_text("]", PATIENCE).unwrap();
+    assert!(session.shows("[E[8;30;80t]"), "{:?}", session.lines());
+    assert_eq!(size(&session), (80, 30));
+}
+
+#[test]
 fn parts_of_a_size_can_be_kept_or_taken_from_the_screen() {
     // Rows left out: kept. Columns zero: as many as the screen holds,
     // 1920 pixels of 10-pixel cells.

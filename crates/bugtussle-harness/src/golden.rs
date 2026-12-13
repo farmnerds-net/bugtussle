@@ -387,6 +387,29 @@ fn describe_modes(modes: &Modes) -> String {
             modes.keep_on_column_change,
             defaults.keep_on_column_change,
         ),
+        (
+            "keyboard-locked",
+            modes.keyboard_locked,
+            defaults.keyboard_locked,
+        ),
+        ("send-receive", modes.send_receive, defaults.send_receive),
+        ("smooth-scroll", modes.smooth_scroll, defaults.smooth_scroll),
+        (
+            "backarrow-sends-backspace",
+            modes.backarrow_sends_backspace,
+            defaults.backarrow_sends_backspace,
+        ),
+        (
+            "tab-wraps-first",
+            modes.tab_wraps_first,
+            defaults.tab_wraps_first,
+        ),
+        ("reverse-wrap", modes.reverse_wrap, defaults.reverse_wrap),
+        (
+            "reverse-wrap-extended",
+            modes.reverse_wrap_extended,
+            defaults.reverse_wrap_extended,
+        ),
         ("mouse-x10", modes.mouse_x10, defaults.mouse_x10),
         ("mouse-normal", modes.mouse_normal, defaults.mouse_normal),
         (

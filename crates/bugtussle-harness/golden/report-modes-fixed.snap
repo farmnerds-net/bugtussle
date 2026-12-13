@@ -1,0 +1,10 @@
+size 8x2
+cursor 0,0
+pen default
+region 0-1
+modes +keyboard-locked -send-receive
+tabs none
+replies \e[1;4$y\e[1;4$y\e[5;4$y\e[19;4$y\e[3;2$y\e[12;1$y\e[12;2$y\e[2;1$y\e[?8;4$y\e[?8;4$y\e[?60;4$y\e[?18;0$y
+--- screen
+|        |
+|        |

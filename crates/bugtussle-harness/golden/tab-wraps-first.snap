@@ -1,0 +1,11 @@
+size 12x4
+cursor 3,1
+pen default
+region 0-3
+modes default
+tabs 8
+--- screen
+|0123456789ab|
+|        1   |
+|0123456789ab| wrapped
+|2           |

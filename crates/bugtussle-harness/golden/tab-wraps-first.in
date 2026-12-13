@@ -1,0 +1,8 @@
+# xterm's fix for old curses (?41): a tab that arrives while a wrap is
+# pending takes the wrap first, so "1" lands at the first tab stop of the
+# next line. The same bytes without the mode leave the tab on the full line
+# and "2" wraps to the start of the line after.
+size 12x4
+---
+\e[?41h0123456789ab\t1\r\n
+\e[?41l0123456789ab\t2

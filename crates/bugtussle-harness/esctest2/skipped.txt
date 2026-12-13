@@ -4,3 +4,7 @@
 # required. The T2 gate lists every line here in its report, so a skip is
 # for something BugTussle will not do, not for something not done yet:
 # that belongs in failing.txt.
+DECRQMTests.test_DECRQM_DEC_DECPFF	Asks that the printer's form-feed mode (?18) be reported as a mode that can be set. BugTussle has no printer, which the spec does not ask for, and answers "not recognised".
+DECRQMTests.test_DECRQM_DEC_DECPEX	Asks that the printer's print-extent mode (?19) be reported as a mode that can be set. BugTussle has no printer, which the spec does not ask for, and answers "not recognised".
+DECRQMTests.test_DECRQM_DEC_DECNRCM	Asks that national replacement character sets (?42) be reported as a mode that can be set. BugTussle is UTF-8 only, with DEC special graphics as the one other character set, and answers "not recognised".
+DECRQMTests.test_DECRQM_DEC_DECHEBM	Asks that ?35 be reported as a mode that can be set. On a VT520 it is the Hebrew keyboard mapping; in xterm, which the test was written against, the number is rxvt's font-size shortcut switch. BugTussle has neither and answers "not recognised".

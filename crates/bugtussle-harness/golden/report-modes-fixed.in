@@ -1,0 +1,9 @@
+# DECRQM for modes that are not simple switches here. ANSI modes of block
+# terminals and DEC modes of DEC hardware answer 4, permanently reset, and
+# setting one changes nothing. Control representation mode answers 2 and
+# cannot be set. Send/receive mode starts set. A printer mode (?18) is not
+# recognised at all.
+size 8x2
+---
+\e[1$p\e[1h\e[1$p\e[5$p\e[19$p\e[3h\e[3$p\e[12$p\e[12l\e[12$p\e[2h\e[2$p
+\e[?8$p\e[?8h\e[?8$p\e[?60$p\e[?18$p

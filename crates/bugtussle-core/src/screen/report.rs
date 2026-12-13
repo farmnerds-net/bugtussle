@@ -34,16 +34,6 @@ pub(super) enum Dcs {
     RequestStatus(Vec<u8>),
 }
 
-/// Whether a mode is set, in DECRQM's numbering: 1 set, 2 reset, 0 for a
-/// mode this terminal does not know.
-fn mode_value(state: Option<bool>) -> u8 {
-    match state {
-        Some(true) => 1,
-        Some(false) => 2,
-        None => 0,
-    }
-}
-
 fn push_color(out: &mut String, color: Color, base: u16) {
     // `base` is 30 for text, 40 for background, 50 for underline colour.
     let _ = match (color, base) {
@@ -170,39 +160,65 @@ impl Screen {
         }
         let mode = params.get_or(0, 0);
         let modes = &self.modes;
-        let state = if private {
+        let settable = |on: bool| if on { 1 } else { 2 };
+        // 0 not recognised, 1 set, 2 reset, 4 permanently reset. The
+        // answers are xterm's, for the modes BugTussle has or knows it will
+        // never have; a mode for something xterm has and BugTussle does
+        // not (a printer, national character sets) is not recognised.
+        let value = if private {
             match mode {
-                1 => Some(modes.application_cursor_keys),
-                5 => Some(modes.reverse_video),
-                6 => Some(modes.origin),
-                7 => Some(modes.autowrap),
-                9 => Some(modes.mouse_x10),
-                12 => Some(modes.cursor_blink),
-                25 => Some(modes.cursor_visible),
-                3 => Some(modes.column_132),
-                40 => Some(modes.allow_column_mode),
-                69 => Some(modes.left_right_margins),
-                95 => Some(modes.keep_on_column_change),
-                47 | 1047 | 1049 => Some(self.alternate_active),
-                1000 => Some(modes.mouse_normal),
-                1002 => Some(modes.mouse_button_event),
-                1003 => Some(modes.mouse_any_event),
-                1004 => Some(modes.focus_events),
-                1006 => Some(modes.mouse_sgr),
-                1007 => Some(modes.alternate_scroll),
-                2004 => Some(modes.bracketed_paste),
-                2026 => Some(modes.synchronized_output),
-                _ => None,
+                1 => settable(modes.application_cursor_keys),
+                3 => settable(modes.column_132),
+                4 => settable(modes.smooth_scroll),
+                5 => settable(modes.reverse_video),
+                6 => settable(modes.origin),
+                7 => settable(modes.autowrap),
+                9 => settable(modes.mouse_x10),
+                12 => settable(modes.cursor_blink),
+                25 => settable(modes.cursor_visible),
+                40 => settable(modes.allow_column_mode),
+                41 => settable(modes.tab_wraps_first),
+                45 => settable(modes.reverse_wrap),
+                1045 => settable(modes.reverse_wrap_extended),
+                66 => settable(modes.application_keypad),
+                67 => settable(modes.backarrow_sends_backspace),
+                69 => settable(modes.left_right_margins),
+                95 => settable(modes.keep_on_column_change),
+                47 | 1047 | 1049 => settable(self.alternate_active),
+                1000 => settable(modes.mouse_normal),
+                1002 => settable(modes.mouse_button_event),
+                1003 => settable(modes.mouse_any_event),
+                1004 => settable(modes.focus_events),
+                1006 => settable(modes.mouse_sgr),
+                1007 => settable(modes.alternate_scroll),
+                2004 => settable(modes.bracketed_paste),
+                2026 => settable(modes.synchronized_output),
+                // Autorepeat and modes of DEC hardware and firmware that a
+                // terminal emulator is not: block-mode transmission, edit
+                // keys, cursor coupling between pages, keyboard usage,
+                // transmit rate limiting.
+                8 | 11 | 13 | 14 | 16 | 53 | 59 | 60 | 61 | 64 | 68 | 73 => 4,
+                _ => 0,
             }
         } else {
             match mode {
-                4 => Some(modes.insert),
-                20 => Some(modes.linefeed_newline),
-                _ => None,
+                2 => settable(modes.keyboard_locked),
+                // Control representation mode: xterm says "reset", and it
+                // cannot be set.
+                3 => 2,
+                4 => settable(modes.insert),
+                12 => settable(modes.send_receive),
+                20 => settable(modes.linefeed_newline),
+                // Guarded area transfer, status report transfer, vertical
+                // and horizontal editing, positioning unit, format effector
+                // action and transfer, multiple and selected area transfer,
+                // tabulation stop, editing boundary: never set.
+                1 | 5 | 7 | 10 | 11 | 13..=19 => 4,
+                _ => 0,
             }
         };
         let marker = if private { "?" } else { "" };
-        self.reply(&format!("\x1b[{marker}{mode};{}$y", mode_value(state)));
+        self.reply(&format!("\x1b[{marker}{mode};{value}$y"));
     }
 
     /// The start of a device control string.
@@ -238,6 +254,14 @@ impl Screen {
             b" q" => Some(format!("{} q", self.cursor_style)),
             // DECSCL: the level, and 7-bit controls, which is all there is.
             b"\"p" => Some(format!("6{};1\"p", self.level)),
+            // DECSLPP and DECSNLS: lines per page and per screen are the
+            // rows there are.
+            b"t" => Some(format!("{}t", self.rows)),
+            b"*|" => Some(format!("{}*|", self.rows)),
+            // DECSASD and DECSSDT: the main display is the active one and
+            // there is no status line.
+            b"$}" => Some("0$}".to_owned()),
+            b"$~" => Some("0$~".to_owned()),
             _ => None,
         };
         match setting {

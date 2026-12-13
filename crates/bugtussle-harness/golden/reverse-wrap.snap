@@ -1,0 +1,11 @@
+size 12x4
+cursor 1,1
+pen default
+region 0-3
+modes +reverse-wrap
+tabs 8
+--- screen
+|top         |
+|Xbcdefghijkl| wrapped
+|mnop        |
+|            |

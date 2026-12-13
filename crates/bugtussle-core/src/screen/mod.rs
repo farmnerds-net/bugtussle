@@ -143,6 +143,26 @@ pub struct Modes {
     /// DECNCSM (`?95`): switching columns with DECCOLM leaves the screen's
     /// contents alone.
     pub keep_on_column_change: bool,
+    /// KAM (`2`): the keyboard is locked and typing is ignored.
+    pub keyboard_locked: bool,
+    /// SRM (`12`): characters typed are sent to the program and not echoed
+    /// by the terminal itself. Set at power-on; reset means local echo.
+    pub send_receive: bool,
+    /// DECSCLM (`?4`): the program asked for smooth scrolling.
+    pub smooth_scroll: bool,
+    /// DECBKM (`?67`): the backarrow key sends backspace and not delete.
+    pub backarrow_sends_backspace: bool,
+    /// `?41`: a tab received while a wrap is pending wraps first. xterm's
+    /// fix for old versions of curses, which filled a line and then sent a
+    /// tab expecting to be on the next one.
+    pub tab_wraps_first: bool,
+    /// `?45`: moving left from the first column goes to the end of the
+    /// line above when autowrap continued that line onto this one.
+    pub reverse_wrap: bool,
+    /// `?1045`: moving left from the first column goes to the end of the
+    /// line above whatever it holds, and from the top of the scrolling
+    /// region to its bottom.
+    pub reverse_wrap_extended: bool,
 }
 
 impl Default for Modes {
@@ -170,6 +190,13 @@ impl Default for Modes {
             allow_column_mode: false,
             column_132: false,
             keep_on_column_change: false,
+            keyboard_locked: false,
+            send_receive: true,
+            smooth_scroll: false,
+            backarrow_sends_backspace: false,
+            tab_wraps_first: false,
+            reverse_wrap: false,
+            reverse_wrap_extended: false,
         }
     }
 }
@@ -752,19 +779,70 @@ impl Screen {
 
     /// Leftwards the cursor stops at the left margin, or at the edge of the
     /// screen when it starts left of the margin. Backspace does the same.
+    /// With reverse wrap it goes on from there to the line above.
     fn move_left(&mut self, count: usize) {
         let limit = if self.cursor.col >= self.left {
             self.left
         } else {
             0
         };
-        self.cursor.col = self.cursor.col.saturating_sub(count).max(limit);
-        self.cursor.pending_wrap = false;
+        let any_line = self.modes.reverse_wrap_extended && self.modes.autowrap;
+        let wrapped_line = self.modes.reverse_wrap && self.modes.autowrap;
+        if !(any_line || wrapped_line) {
+            self.cursor.col = self.cursor.col.saturating_sub(count).max(limit);
+            self.cursor.pending_wrap = false;
+            return;
+        }
+        // After xterm's CursorBack. A wrap waiting at the end of the line
+        // means the cursor is logically one past the last column, so the
+        // first step back lands on the column it is shown in.
+        let mut steps = count;
+        if self.cursor.pending_wrap {
+            steps = steps.saturating_sub(1);
+            self.cursor.pending_wrap = false;
+        }
+        let (mut row, mut col) = (self.cursor.row, self.cursor.col);
+        while steps > 0 {
+            if col > limit {
+                let along = steps.min(col - limit);
+                col -= along;
+                steps -= along;
+                continue;
+            }
+            // At the left: the next step is the end of the line above, if
+            // this mode goes there. The extended mode treats the scrolling
+            // region as a ring. xterm computes a line above the screen
+            // when the cursor is on the first line and outside the region;
+            // here that is simply nowhere to go.
+            let above = if any_line {
+                if row == self.top {
+                    Some(self.bottom)
+                } else {
+                    row.checked_sub(1)
+                }
+            } else {
+                row.checked_sub(1)
+                    .filter(|&above| self.grid[above].continues())
+            };
+            let Some(above) = above else { break };
+            row = above;
+            col = self.right;
+            steps -= 1;
+        }
+        self.cursor.row = row;
+        self.cursor.col = col;
     }
 
     /// Tabs stop at the right margin (esctest2 CHT_IgnoresScrollingRegion,
     /// whose name notwithstanding checks exactly that).
     fn tab_forward(&mut self, count: usize) {
+        // The curses fix (`?41`): take the pending wrap before tabbing. A
+        // wrap is only ever pending with autowrap on.
+        if self.modes.tab_wraps_first && self.cursor.pending_wrap {
+            self.cursor.pending_wrap = false;
+            self.carriage_return();
+            self.index();
+        }
         let limit = self.right_limit();
         for _ in 0..count {
             let next = (self.cursor.col + 1..=limit).find(|&col| self.tab_stops[col]);
@@ -1011,6 +1089,9 @@ impl Screen {
         self.modes.insert = fresh.insert;
         self.modes.application_cursor_keys = fresh.application_cursor_keys;
         self.modes.application_keypad = fresh.application_keypad;
+        self.modes.keyboard_locked = fresh.keyboard_locked;
+        self.modes.reverse_wrap = fresh.reverse_wrap;
+        self.modes.reverse_wrap_extended = fresh.reverse_wrap_extended;
         self.modes.left_right_margins = fresh.left_right_margins;
         self.top = 0;
         self.bottom = self.rows - 1;
@@ -1052,6 +1133,15 @@ impl Screen {
         }
     }
 
+    /// DECSNLS, `CSI Ps * |`: ask for a screen of `Ps` lines, 1 to 255 as
+    /// in xterm. Like every resize it is the application's to carry out.
+    fn set_lines_per_screen(&mut self, params: &Params) {
+        let lines = params.get_or(0, 0);
+        if self.level >= 4 && (1..=255).contains(&lines) {
+            self.request_rows(lines);
+        }
+    }
+
     /// DECALN: fill the screen with `E` to check alignment.
     fn alignment_test(&mut self) {
         let cell = Cell::new('E', Style::default(), CellKind::Normal);
@@ -1070,6 +1160,7 @@ impl Screen {
         match mode {
             1 => self.modes.application_cursor_keys = on,
             3 => self.set_column_mode(on),
+            4 => self.modes.smooth_scroll = on,
             5 => self.modes.reverse_video = on,
             6 => {
                 self.modes.origin = on;
@@ -1101,6 +1192,12 @@ impl Screen {
             }
             25 => self.modes.cursor_visible = on,
             40 => self.modes.allow_column_mode = on,
+            41 => self.modes.tab_wraps_first = on,
+            45 => self.modes.reverse_wrap = on,
+            1045 => self.modes.reverse_wrap_extended = on,
+            // DECNKM is the application keypad by its mode number.
+            66 => self.modes.application_keypad = on,
+            67 => self.modes.backarrow_sends_backspace = on,
             // "No clearing on column change" arrived with the VT510.
             95 if self.level >= 5 => self.modes.keep_on_column_change = on,
             47 => self.set_alternate(on),
@@ -1166,7 +1263,9 @@ impl Screen {
 
     fn set_ansi_mode(&mut self, mode: u16, on: bool) {
         match mode {
+            2 => self.modes.keyboard_locked = on,
             4 => self.modes.insert = on,
+            12 => self.modes.send_receive = on,
             20 => self.modes.linefeed_newline = on,
             _ => {}
         }
@@ -1297,12 +1396,16 @@ impl Screen {
     /// cell was left empty because a wide character did not fit in it.
     fn wrap_line(&mut self, pad: bool) {
         // Only a line that ran to the edge of the screen is recorded as
-        // continuing on the next. One that turned at a margin is laid out
-        // in a column, which reflow and copying must not join up.
-        if self.full_width() {
-            let line = &mut self.grid[self.cursor.row];
+        // wrapped. One that turned at a margin is laid out in a column,
+        // which reflow and copying must not join up; it gets a mark of its
+        // own, for reverse wrap.
+        let full_width = self.full_width();
+        let line = &mut self.grid[self.cursor.row];
+        if full_width {
             line.wrapped = true;
             line.pad = pad;
+        } else {
+            line.turned = true;
         }
         self.index();
         self.carriage_return();
@@ -1576,6 +1679,7 @@ impl Perform for Screen {
             (b"*", b'y') => self.report_checksum(params),
             (b"#", b'y') => self.select_checksum_extension(params),
             (b"!", b'p') => self.soft_reset(),
+            (b"*", b'|') => self.set_lines_per_screen(params),
             (b"\"", b'p') => self.set_conformance_level(params),
             (b"$", b'p') => self.request_mode(params, false),
             (b"?$", b'p') => self.request_mode(params, true),
