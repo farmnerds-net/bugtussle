@@ -1,0 +1,15 @@
+size 8x4
+cursor 1,0
+pen default
+region 0-3
+modes default
+tabs none
+protection dec
+--- screen
+|  c     |
+|        |
+|  m     |
+|        |
+--- styles
+0: 2 protected
+2: 2 protected

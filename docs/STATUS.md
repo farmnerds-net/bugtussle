@@ -13,7 +13,7 @@ T0's is in [docs/reports/T0.md](reports/T0.md).
 
 | T2 gate item | State |
 | --- | --- |
-| esctest2: live on Linux; on Windows the recorded run replayed into the core with identical replies and screens; every skip listed with a reason | Linux: runs in CI on every pull request. 416 pass, 183 fail, 37 are set aside by esctest2 itself, 4 skipped with reasons (`esctest2/skipped.txt`). Windows: the recorder and the replay job are not built yet |
+| esctest2: live on Linux; on Windows the recorded run replayed into the core with identical replies and screens; every skip listed with a reason | Linux: runs in CI on every pull request. 446 pass, 153 fail, 37 are set aside by esctest2 itself, 4 skipped with reasons (`esctest2/skipped.txt`). Windows: the recorder and the replay job are not built yet |
 | Every real-app script passes on Linux and Windows, headless | Not started |
 | Still no renderer code | Enforced in CI |
 
@@ -28,7 +28,7 @@ J.D. settled how esctest2 counts on Windows (2026-12-13): record the Linux run, 
 | `bugtussle-pty`: ConPTY on Windows, the Unix PTY elsewhere | Unix PTY done and tested with real programs on Linux; ConPTY next |
 | esctest2 runner in the harness, run from CI at a pinned commit (it is GPL: run as a program, never copied) | Done. The failing tests are listed in `crates/bugtussle-harness/esctest2/failing.txt`, which may only shrink |
 | esctest2 on Windows: record the Linux run (bytes sent, replies, screens) and replay it into the core in the Windows job | Not started |
-| Work the esctest2 failing list down to nothing | 183 to go (281 at the start). Done: soft reset, window operations and titles, conformance level, 132-column mode, mode reports, reverse wrap. Four tests moved to the skip list: they ask for a printer, national character sets and a Hebrew keyboard to be reported as present. Largest groups left: rectangle operations (71), colour reports (27), protected erase (25), SGR reports (15). The two status-string tests left (DECSCA, DECSACE) go with protection and the rectangle operations. The two device-attribute tests wait for a decision on what to claim (see DECISIONS, 2026-12-13, conformance level) |
+| Work the esctest2 failing list down to nothing | 153 to go (281 at the start). Done: soft reset, window operations and titles, conformance level, 132-column mode, mode reports, reverse wrap, protected characters and the selective erases. Four tests are on the skip list: they ask for a printer, national character sets and a Hebrew keyboard to be reported as present. Largest groups left: rectangle operations (71, one of them a status string), colour reports (27), SGR reports (15), insert and delete column (12), DECDSR (9), back and forward index (8). The two device-attribute tests wait for a decision on what to claim (see DECISIONS, 2026-12-13, conformance level) |
 | Real-app scripts (the spec's list of programs) driving a real PTY | The driver is in place (`harness::session`); no scripts yet |
 | Recorded-session replay | Not started |
 | vttest, scripted where possible | Not started |
@@ -73,6 +73,7 @@ faster scrolling (T5), a palette-changed signal for the renderer (T3).
 - The Release workflow has run end to end (2026-12-13, on J.D.'s tag pushes): it created the releases and attached Windows and Linux builds.
 - Tags and releases put right by J.D. (2026-12-13): `v0.0.0` on `577c885`, `v0.1.0` on `66bcd73`, both published with builds and their reports as notes.
 - Release workflow: a draft left behind by a moved tag is published again, not reused as a draft. The logic moved to `scripts/release-create.sh`, tested in CI against a stand-in for `gh`.
+- T2: protected characters, the DEC way (DECSCA, respected by the selective erases DECSED and DECSEL) and the ISO way (SPA and EPA, respected by ED, EL and ECH too). 30 more esctest2 tests pass: 153 left.
 - T2: mode reports as xterm gives them (permanently reset modes, keyboard lock, send/receive, smooth scroll, backarrow key, numeric keypad), reverse wrap (`?45`, `?1045`), the tab fix for old curses (`?41`), DECSNLS and four more status strings. 35 more esctest2 tests pass and 4 are skipped with reasons: 183 left.
 - T2: the conformance level (DECSCL) with the features that depend on it, 132-column mode (DECCOLM) as a resize request, clipboard data decoded the way xterm decodes it, and pretend clipboards in the session. 8 more esctest2 tests pass: 222 left.
 - T2: window operations (XTWINOPS), the title stack and title modes. Requests go to the application and are off by default, as are title reports. 29 more esctest2 tests pass: 230 left.

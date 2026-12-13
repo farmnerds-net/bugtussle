@@ -83,6 +83,9 @@ fn dec_value(c: char) -> u32 {
 /// The video attributes as DEC terminals add them to a cell's value.
 fn attribute_bits(style: &Style) -> u32 {
     let mut bits = 0;
+    if style.protected {
+        bits += 0x04;
+    }
     if style.hidden {
         bits += 0x08;
     }

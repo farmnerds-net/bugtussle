@@ -26,10 +26,18 @@ fn set_color(style: &mut Style, target: u16, color: Color) {
     }
 }
 
+/// SGR 0: everything SGR sets goes back. Protection is not SGR's and stays.
+fn reset(style: &mut Style) {
+    *style = Style {
+        protected: style.protected,
+        ..Style::default()
+    };
+}
+
 /// Apply the parameters of an SGR sequence to `style`.
 pub(crate) fn apply(style: &mut Style, params: &Params) {
     if params.is_empty() {
-        *style = Style::default();
+        reset(style);
         return;
     }
 
@@ -68,7 +76,7 @@ pub(crate) fn apply(style: &mut Style, params: &Params) {
         }
 
         match code {
-            0 => *style = Style::default(),
+            0 => reset(style),
             1 => style.bold = true,
             2 => style.dim = true,
             3 => style.italic = true,

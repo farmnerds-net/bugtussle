@@ -1,0 +1,6 @@
+# A soft reset (DECSTR) ends protection: the pen stops marking, and the
+# "ab" marked before is erased by the selective erase like the "cd" after.
+# DECRQSS reports DECSCA as 1 before the reset and 0 after.
+size 8x2
+---
+\e[1"qab\eP$q"q\e\\\e[!pcd\eP$q"q\e\\\e[?2Jx

@@ -81,6 +81,21 @@ enum Charset {
     DecGraphics,
 }
 
+/// Which erases leave protected characters alone. One setting for the
+/// whole screen, as in xterm: the kind of mark used last decides for every
+/// protected character, however it was marked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Protection {
+    /// Nothing has been marked since the last reset: no erase looks.
+    #[default]
+    Off,
+    /// DECSCA was used last: only the selective erases (DECSED, DECSEL)
+    /// respect the marks.
+    Dec,
+    /// SPA was used last: ED, EL and ECH respect them too.
+    Iso,
+}
+
 /// What DECSC saves and DECRC restores.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SavedCursor {
@@ -237,6 +252,8 @@ pub struct Screen {
     /// The conformance level set by DECSCL, 1 to 5: which generation of DEC
     /// terminal to behave as. A few features only exist from a level up.
     level: u8,
+    /// Which erases respect protected characters.
+    protection: Protection,
     tab_stops: Vec<bool>,
     charsets: [Charset; 2],
     active_charset: usize,
@@ -325,6 +342,7 @@ impl Screen {
             clipboards: clipboard::Clipboards::default(),
             checksums: checksum::Checksums::default(),
             level: MAX_LEVEL,
+            protection: Protection::Off,
             window: window::Window::default(),
             cursor_style: 0,
             replies: Vec::new(),
@@ -424,6 +442,11 @@ impl Screen {
     /// through OSC 4 and OSC 10 to 12.
     pub fn palette(&self) -> &Palette {
         &self.palette
+    }
+
+    /// Which erases currently leave protected characters alone.
+    pub fn protection(&self) -> Protection {
+        self.protection
     }
 
     /// The conformance level set by DECSCL: 1 behaves as a VT100, 5, the
@@ -859,52 +882,97 @@ impl Screen {
     }
 
     /// Erase columns `from..to` of `row` to blanks in the current background.
-    fn erase(&mut self, row: usize, from: usize, to: usize) {
+    /// Whether an erase leaves protected characters: a selective one
+    /// (DECSED, DECSEL) whenever anything has been marked, an ordinary one
+    /// (ED, EL, ECH) only while the ISO marks are in use.
+    fn keeps_protected(&self, selective: bool) -> bool {
+        match self.protection {
+            Protection::Off => false,
+            Protection::Dec => selective,
+            Protection::Iso => true,
+        }
+    }
+
+    /// Erase the cells of `row` from `from` up to `to`, all of them or all
+    /// but the protected ones.
+    fn erase(&mut self, row: usize, from: usize, to: usize, keep_protected: bool) {
         let blank = self.blank_cell();
         let to = to.min(self.cols);
         let line = &mut self.grid[row];
-        for cell in &mut line.cells[from.min(to)..to] {
-            *cell = blank.clone();
+        let cells = &mut line.cells[from.min(to)..to];
+        if keep_protected {
+            for cell in cells.iter_mut().filter(|cell| !cell.style.protected) {
+                *cell = blank.clone();
+            }
+        } else {
+            for cell in cells {
+                *cell = blank.clone();
+            }
         }
+        // With the right part erased the line no longer runs on, protected
+        // characters or not, as in xterm.
         if to == self.cols {
             line.clear_wrap();
         }
         line.fix_wide();
     }
 
-    fn erase_rows(&mut self, from: usize, to: usize) {
+    fn erase_rows(&mut self, from: usize, to: usize, keep_protected: bool) {
         for row in from..to.min(self.rows) {
-            self.grid[row] = self.blank_row();
+            let protected = |cell: &Cell| cell.style.protected;
+            if keep_protected && self.grid[row].cells.iter().any(protected) {
+                self.erase(row, 0, self.cols, true);
+            } else {
+                self.grid[row] = self.blank_row();
+            }
         }
     }
 
-    fn erase_in_display(&mut self, mode: u16) {
+    /// ED, and DECSED when `selective`.
+    fn erase_in_display(&mut self, mode: u16, selective: bool) {
         let Cursor { row, col, .. } = self.cursor;
+        let keep = self.keeps_protected(selective);
         match mode {
             0 => {
-                self.erase(row, col, self.cols);
-                self.erase_rows(row + 1, self.rows);
+                self.erase(row, col, self.cols, keep);
+                self.erase_rows(row + 1, self.rows, keep);
             }
             1 => {
-                self.erase_rows(0, row);
-                self.erase(row, 0, col + 1);
+                self.erase_rows(0, row, keep);
+                self.erase(row, 0, col + 1, keep);
             }
-            2 => self.erase_rows(0, self.rows),
+            2 => self.erase_rows(0, self.rows, keep),
+            // The scrollback holds nothing protected: xterm drops it
+            // whichever of the two sequences asks.
             3 => self.scrollback.clear(),
             _ => return,
         }
         self.cursor.pending_wrap = false;
     }
 
-    fn erase_in_line(&mut self, mode: u16) {
+    /// EL, and DECSEL when `selective`.
+    fn erase_in_line(&mut self, mode: u16, selective: bool) {
         let Cursor { row, col, .. } = self.cursor;
+        let keep = self.keeps_protected(selective);
         match mode {
-            0 => self.erase(row, col, self.cols),
-            1 => self.erase(row, 0, col + 1),
-            2 => self.erase(row, 0, self.cols),
+            0 => self.erase(row, col, self.cols, keep),
+            1 => self.erase(row, 0, col + 1, keep),
+            2 => self.erase(row, 0, self.cols, keep),
             _ => return,
         }
         self.cursor.pending_wrap = false;
+    }
+
+    /// DECSCA, `CSI Ps " q`: 1 starts marking what is written as
+    /// protected, 0 and 2 stop. Any use of it makes the DEC kind of
+    /// protection the one in force.
+    fn select_character_protection(&mut self, params: &Params) {
+        self.protection = Protection::Dec;
+        match params.get_or(0, 0) {
+            0 | 2 => self.pen.protected = false,
+            1 => self.pen.protected = true,
+            _ => {}
+        }
     }
 
     /// ICH: open `count` blank cells at the cursor, pushing the rest of the
@@ -1102,6 +1170,9 @@ impl Screen {
         if self.cursor.col != self.right {
             self.cursor.pending_wrap = false;
         }
+        // The pen stops protecting with the rest of its style, and what
+        // was protected is no longer kept.
+        self.protection = Protection::Off;
         self.pen = Style::default();
         self.palette.reset_colors();
         self.charsets = [Charset::Ascii; 2];
@@ -1203,7 +1274,7 @@ impl Screen {
             47 => self.set_alternate(on),
             1047 => {
                 if !on && self.alternate_active {
-                    self.erase_rows(0, self.rows);
+                    self.erase_rows(0, self.rows, false);
                 }
                 self.set_alternate(on);
             }
@@ -1218,7 +1289,7 @@ impl Screen {
                 if on {
                     self.save_cursor();
                     self.set_alternate(true);
-                    self.erase_rows(0, self.rows);
+                    self.erase_rows(0, self.rows, false);
                 } else {
                     self.set_alternate(false);
                     self.restore_cursor();
@@ -1247,7 +1318,7 @@ impl Screen {
             return;
         }
         if !self.modes.keep_on_column_change {
-            self.erase_rows(0, self.rows);
+            self.erase_rows(0, self.rows, false);
         }
         let cols = if wide { 132 } else { 80 };
         if wide != self.modes.column_132 || self.cols != usize::from(cols) {
@@ -1479,7 +1550,7 @@ impl Screen {
                     return;
                 }
                 let Cursor { row, col, .. } = self.cursor;
-                self.erase(row, col, col + 1);
+                self.erase(row, col, col + 1, false);
                 self.wrap_line(true);
             }
         }
@@ -1573,6 +1644,13 @@ impl Perform for Screen {
                 self.carriage_return();
             }
             (b"", b'M') => self.reverse_index(),
+            // SPA and EPA: start and end of a protected area, the ISO way
+            // to mark what erasing leaves.
+            (b"", b'V') => {
+                self.protection = Protection::Iso;
+                self.pen.protected = true;
+            }
+            (b"", b'W') => self.pen.protected = false,
             (b"", b'H') => self.tab_stops[self.cursor.col] = true,
             (b"", b'c') => self.reset(),
             // DECID, the old way to ask for the device attributes.
@@ -1627,11 +1705,15 @@ impl Perform for Screen {
             }
             (b"", b'I') => self.tab_forward(count(params, 0)),
             (b"", b'Z') => self.tab_backward(count(params, 0)),
-            (b"", b'J') => self.erase_in_display(params.get_or(0, 0)),
-            (b"", b'K') => self.erase_in_line(params.get_or(0, 0)),
+            (b"", b'J') => self.erase_in_display(params.get_or(0, 0), false),
+            (b"", b'K') => self.erase_in_line(params.get_or(0, 0), false),
+            (b"?", b'J') => self.erase_in_display(params.get_or(0, 0), true),
+            (b"?", b'K') => self.erase_in_line(params.get_or(0, 0), true),
+            (b"\"", b'q') => self.select_character_protection(params),
             (b"", b'X') => {
                 let Cursor { row, col, .. } = self.cursor;
-                self.erase(row, col, col.saturating_add(count(params, 0)));
+                let keep = self.keeps_protected(false);
+                self.erase(row, col, col.saturating_add(count(params, 0)), keep);
                 self.cursor.pending_wrap = false;
             }
             (b"", b'@') => self.insert_blanks(count(params, 0)),

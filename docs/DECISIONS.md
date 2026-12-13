@@ -4,6 +4,35 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T2, protected characters)
+
+- **Two ways to protect characters, one mark, as in xterm.** DECSCA
+  (`CSI Ps " q`) and SPA/EPA (`ESC V`, `ESC W`) both set the same mark on
+  what is written. The screen remembers which was used last, and that
+  decides which erases respect every mark on it: after DECSCA only the
+  selective erases (DECSED `CSI ? J`, DECSEL `CSI ? K`); after SPA also
+  ED, EL and ECH. Until one of them is used, and after a reset, no erase
+  looks at the marks. This is xterm's `protected_mode` and nothing in it
+  is BugTussle's own, except the next point.
+- **A whole-screen erase that finds nothing protected does not switch
+  protection off.** xterm does that, to make later erases cheaper, while
+  the pen may still be protecting: the next characters are marked and yet
+  erasable. Here the kind of protection changes only by DECSCA, SPA and
+  the resets.
+- **The mark is a field of `Style`** although SGR does not set it and
+  SGR 0 keeps it, because it travels exactly as the rendition does: pen
+  to cell, and into what DECSC saves (xterm's `DECSC_FLAGS`). Erasing a
+  cell, by any erase that takes it, removes the mark. Printing over,
+  inserting, deleting and scrolling treat protected cells like any
+  others.
+- **A protected erase to the end of a line still ends the line's wrap**,
+  as xterm's `ClearRight` does whatever is kept.
+- **DECSED 3 clears the scrollback like ED 3**; xterm sends both through
+  the same code.
+- **DECRQSS for DECSCA answers 1 only while the DEC kind is in use and
+  the pen is protecting**, as xterm does; with the ISO marks it says 0.
+- **DECRQCRA adds 4 for a protected cell**, xterm's attribute bit.
+
 ## 2026-12-13 (T2, mode reports, reverse wrap)
 
 - **DECRQM answers as xterm does for what BugTussle has or will never

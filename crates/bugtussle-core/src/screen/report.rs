@@ -13,7 +13,7 @@
 
 use std::fmt::Write as _;
 
-use super::{Color, Screen, Style, Underline};
+use super::{Color, Protection, Screen, Style, Underline};
 use crate::parser::Params;
 
 /// The most reply bytes that may wait to be collected. Requests that arrive
@@ -256,6 +256,12 @@ impl Screen {
             b"\"p" => Some(format!("6{};1\"p", self.level)),
             // DECSLPP and DECSNLS: lines per page and per screen are the
             // rows there are.
+            // DECSCA: xterm answers 1 only while the DEC kind of
+            // protection is the one in use.
+            b"\"q" => {
+                let protecting = self.protection == Protection::Dec && self.pen.protected;
+                Some(format!("{}\"q", u8::from(protecting)))
+            }
             b"t" => Some(format!("{}t", self.rows)),
             b"*|" => Some(format!("{}*|", self.rows)),
             // DECSASD and DECSSDT: the main display is the active one and
