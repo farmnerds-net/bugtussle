@@ -1,57 +1,45 @@
 # Decisions
 
-Each entry records what was decided, why, and whether docs/SPEC.md has
-confirmed it. docs/SPEC.md has not been committed yet (see docs/STATUS.md), so
-every decision below is **provisional** and will be revisited against the spec
-when it arrives. Where the spec disagrees, the spec wins and the change is noted
-in docs/STATUS.md.
+Dated decisions made while building BugTussle, newest first. The spec's own
+"Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
+not repeated here; this file holds everything decided after that.
 
-## D1. Dual license MIT OR Apache-2.0 (2026-12-13)
+## 2026-12-12 (T0)
 
-Requested directly by J.D. The original `LICENSE` (MIT) was renamed to
-`LICENSE-MIT` and `LICENSE-APACHE` added, following the usual Rust convention.
-Every crate declares `license = "MIT OR Apache-2.0"` through the workspace.
-
-## D2. Toolchain pinned to Rust 1.100.1 (2026-12-13)
-
-Latest stable on the day of setup. Pinned in `rust-toolchain.toml` and as
-`rust-version` so CI and local builds are identical. Bumps happen in their own
-PR. Edition 2024, resolver 3.
-
-## D3. Crate pinning policy (2026-12-13)
-
-`Cargo.lock` is committed and every CI cargo command runs with `--locked`.
-External crates are declared once in `[workspace.dependencies]` with exact
-`=x.y.z` requirements, and member crates use `workspace = true`. Dependency
-updates are deliberate, one PR each.
-
-## D4. Workspace layout (2026-12-13)
-
-- `bugtussle-core`: headless core. Must build and test with no window, GPU,
-  font, async runtime or OS/PTY crates, so T1 and T2 can be finished and
-  verified entirely headless.
-- `bugtussle`: the binary.
-
-Further crates (PTY, renderer, config) will be added at the milestone that needs
-them, named per the spec once it is available.
-
-## D5. Core-crate dependency check (2026-12-13)
-
-`scripts/check-core-deps.sh` walks `cargo tree` for `bugtussle-core` across all
-targets and fails on a deny list of window, GPU, font, platform, async and PTY
-crates. It runs on Linux and Windows in CI. Verified locally that adding `libc`
-makes it fail.
-
-## D6. CI runners and action pinning (2026-12-13)
-
-CI runs on `ubuntu-latest` and `windows-latest` GitHub-hosted standard runners
-only, never larger runners. Third-party actions are pinned to commit SHAs with
-the tag in a comment. Steps: rustfmt, clippy with warnings denied, tests, core
-dependency check. Required checks on `main` are the two `build` jobs. Desktop
-jobs for the self-hosted `bugtussle-desktop` runner will be a separate workflow
-and are never required.
-
-## D7. `unsafe_code = "deny"` workspace-wide (2026-12-13)
-
-Platform layers (ConPTY, GPU) will need `unsafe` in specific modules; those will
-opt in locally with an `allow` and a comment. The core crate forbids it.
+- **Crate names carry a `bugtussle-` prefix.** The spec's architecture table
+  calls the crates `core`, `pty`, `font`, `render`, `app` and `harness`. A
+  crate named `core` would shadow Rust's built-in `core` library, so the
+  packages are `bugtussle-core`, `bugtussle-pty` and so on, under `crates/`.
+  The binary is still `bugtussle`.
+- **Toolchain pinned to Rust 1.100.1, edition 2024.** 1.100.1 was the current
+  stable release on this date (checked with `rustup check`). The spec asks for
+  "2021 edition or newer"; 2024 is the newest stable edition. The pin lives in
+  `rust-toolchain.toml` and moves only by PR.
+- **Core purity is an allowlist, not a denylist.** `scripts/check-deps.sh`
+  fails CI if `bugtussle-core`'s normal or build dependency tree contains any
+  crate not named in `crates/bugtussle-core/allowed-deps.txt`. An allowlist
+  cannot be dodged by a windowing crate nobody thought to ban. The check walks
+  every target, so platform-only dependencies are covered. Each addition
+  to the list needs an entry in this file.
+- **The "no window before T2" rule is enforced by CI.** Until
+  `docs/reports/T2.md` exists, the same script fails if winit, wgpu or a
+  similar windowing/GPU crate appears anywhere in the workspace's dependency
+  graph. This turns the spec's milestone order into a machine check.
+- **Lint floor.** Workspace lints deny `unsafe_code`, `clippy::unwrap_used`,
+  `clippy::expect_used`, `dbg!` and `todo!`; tests are exempt from the
+  unwrap/expect rule via `clippy.toml`. The PTY crate will opt in to `unsafe`
+  when it needs OS calls (T2), per working rule 11.
+- **CI uses first-party actions only**, by major version tag
+  (`actions/checkout@v4`, `actions/cache@v4`, `actions/upload-artifact@v4`,
+  `actions/download-artifact@v4`). No third-party actions, so there is no
+  outside code to audit in the pipeline. The toolchain is installed by the
+  runner's own rustup from `rust-toolchain.toml`.
+- **`LICENSE` became `LICENSE-MIT`, and `LICENSE-APACHE` was added**, the
+  conventional layout for a dual MIT OR Apache-2.0 Rust project.
+- **Milestone pre-releases are numbered `v0.<n>.0` for milestone T<n>**, so
+  T0 is `v0.0.0`. A tag push runs `.github/workflows/release.yml`, which
+  builds unsigned Windows and Linux binaries and attaches them.
+- **Dependencies added at T0** (versions resolved from the crates.io index
+  and pinned in `Cargo.lock`): `anyhow` (errors at the binary edge, per the
+  spec), `tracing` and `tracing-subscriber` (logging, per the spec). All
+  three are used only by `bugtussle-app`. The core has no dependencies yet.
