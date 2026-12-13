@@ -1,0 +1,9 @@
+size 12x2
+cursor 0,5
+pen default
+region 0-1
+modes default
+tabs 8
+--- screen
+|quiet       |
+|            |

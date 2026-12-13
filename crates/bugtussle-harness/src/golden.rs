@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 
 use bugtussle_core::Terminal;
 use bugtussle_core::screen::{
-    CellKind, Color, Hyperlink, Modes, Rgb, Row, Screen, Style, Underline,
+    CellKind, Color, Hyperlink, Modes, Rgb, Row, Screen, Selection, Style, Underline,
 };
 
 /// One golden case: a screen and the bytes to feed it.
@@ -521,6 +521,19 @@ pub fn snapshot(term: &Terminal) -> String {
     }
     if let Some(link) = screen.hyperlink() {
         let _ = writeln!(out, "link {}", describe_link(link));
+    }
+    let clipboard: Vec<String> = screen
+        .pending_clipboard_writes()
+        .map(|(selection, data)| {
+            let name = match selection {
+                Selection::Clipboard => "clipboard",
+                Selection::Primary => "primary",
+            };
+            format!("{name}=\"{}\"", escape(data))
+        })
+        .collect();
+    if !clipboard.is_empty() {
+        let _ = writeln!(out, "clipboard {}", clipboard.join(" "));
     }
     let colors = changed_colors(screen);
     if !colors.is_empty() {

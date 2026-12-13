@@ -4,6 +4,48 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T1, clipboard)
+
+- **OSC 52 is xterm's "Manipulate Selection Data"**: `OSC 52 ; Pc ; Pd`.
+  The core has no clipboard, so a write is held until the application
+  takes it (`Screen::take_clipboard_writes`), and a read is passed to the
+  application and answered through it
+  (`take_clipboard_requests`, `answer_clipboard_request`).
+- **Reading is off by default and writing is on**, as the spec's security
+  defaults say. With reading off a question is dropped: no reply, no
+  request, and it is not mistaken for a write. Both are settings of the
+  application; a program cannot change them, and a full reset leaves them
+  and anything already waiting for the application alone.
+- **Which clipboard the letters mean.** `c` is the clipboard and `p` the
+  primary selection. `s` is xterm's "select", which there is whichever of
+  the two the user configured; here it is the clipboard, as with xterm's
+  `selectToClipboard` on. No letter at all means `s0` in xterm, so here
+  the clipboard too. That matters: programs commonly send no letter, and
+  the text has to land where the user pastes from. The secondary selection
+  (`q`) and the cut buffers (`0` to `7`) do not exist and are skipped. Any
+  other letter makes the sequence invalid.
+- **An answer repeats the letters of the question**, with `s0` for none
+  (esctest2 `ManipulateSelectionData_default` reads exactly that), and
+  ends the way the question ended.
+- **Deliberate difference from xterm: data that is not base64 is ignored.**
+  xterm clears the selection. Garbage should not be able to empty the
+  user's clipboard. Valid base64 of nothing still can; that is how a
+  program clears it on purpose.
+- **Nothing can pile up.** At most one write waits for each clipboard (a
+  newer one replaces it) and at most one question. A write is bounded by
+  the parser's 1 MiB limit on an OSC string, about 768 KiB of data. An
+  answer too large for the 64 KiB reply buffer is not sent at all, rather
+  than cut short; so a program can read at most about 48 KiB of clipboard.
+  To revisit if that proves too small.
+- **Base64 is forty lines in the core rather than a crate**, because the
+  core's dependency list is an allowlist. It accepts the standard alphabet
+  with or without padding. New dev-dependency in the core: `base64` 0.23.1,
+  as the reference the decoder is tested against; dev-dependencies are not
+  part of the shipped tree, so the allowlist is unchanged.
+- **The fuzz target now plays the application** for clipboard reads on
+  half its runs: it allows reading, answers each question with bytes from
+  the input, and checks the replies as before.
+
 ## 2026-12-13 (T1, hyperlinks)
 
 - **OSC 8 follows "Hyperlinks in terminal emulators"** (Egmont Koblinger),

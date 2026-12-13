@@ -1,0 +1,4 @@
+# OSC 52 hands base64 data to the application for the clipboards its letters name; no letter means the clipboard, the latest write wins, and data that is not base64 is ignored.
+size 12x2
+---
+\e]52;c;Zmlyc3Q=\a\e]52;p;cHJpbWFyeQ==\e\\\e]52;;bGF0ZXN0\a\e]52;c;not base64!\a\e]52;x;aWdub3JlZA==\atext

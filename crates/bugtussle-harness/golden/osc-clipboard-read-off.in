@@ -1,0 +1,4 @@
+# Reading the clipboard is off by default: a question gets no answer and is not mistaken for a write.
+size 12x2
+---
+\e]52;c;?\a\e]52;;?\e\\\e]52;p;?\aquiet
