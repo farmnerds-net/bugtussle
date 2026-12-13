@@ -42,6 +42,19 @@ fn link_text(bytes: &[u8], max: usize) -> Option<&str> {
     std::str::from_utf8(bytes).ok()
 }
 
+/// A window title or icon name as it is kept: without control characters,
+/// which have no business in window chrome, and cut to the length limit.
+fn title_text(text: &[u8]) -> String {
+    let mut title = String::from_utf8_lossy(text).into_owned();
+    title.retain(|c| !c.is_control());
+    let mut end = title.len().min(MAX_TITLE_BYTES);
+    while !title.is_char_boundary(end) {
+        end -= 1;
+    }
+    title.truncate(end);
+    title
+}
+
 impl Screen {
     /// Act on one OSC string. `bell_terminated` says which of the two
     /// terminators ended it; a reply ends the same way as the question, as
@@ -56,7 +69,15 @@ impl Screen {
         };
         let terminator = if bell_terminated { "\x07" } else { "\x1b\\" };
         match command {
-            0 | 2 => self.set_title(rest),
+            0 => {
+                self.title = title_text(rest);
+                self.icon_name = self.title.clone();
+            }
+            1 => self.icon_name = title_text(rest),
+            2 => self.title = title_text(rest),
+            7 => self.osc_working_directory(rest),
+            9 => self.osc_conemu(rest),
+            133 => self.osc_shell_mark(rest),
             4 => self.osc_colors(rest, terminator),
             8 => self.osc_hyperlink(rest),
             52 => self.osc_clipboard(rest, bell_terminated),
@@ -69,19 +90,6 @@ impl Screen {
             }
             _ => {}
         }
-    }
-
-    fn set_title(&mut self, text: &[u8]) {
-        let mut title = String::from_utf8_lossy(text).into_owned();
-        // A title is shown in window chrome, so control characters have no
-        // business in it.
-        title.retain(|c| !c.is_control());
-        let mut end = title.len().min(MAX_TITLE_BYTES);
-        while !title.is_char_boundary(end) {
-            end -= 1;
-        }
-        title.truncate(end);
-        self.title = title;
     }
 
     /// OSC 8: `params ; address` opens a hyperlink for the text that follows,

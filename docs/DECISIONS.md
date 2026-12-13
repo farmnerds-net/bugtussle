@@ -4,6 +4,54 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T1, shell integration)
+
+- **Working directory, OSC 7.** `OSC 7 ; file://host/path`. There is no
+  specification; this is the form macOS Terminal introduced and VTE,
+  iTerm2 and the shells' integration scripts use. The core splits host
+  from path and decodes the path's percent-escapes. It keeps the host as
+  given: the shell may be at the far end of an SSH session, and comparing
+  the host with the local machine's name is the application's job before
+  it treats the path as local. A report that cannot be understood (no
+  `file://`, a bad escape, a control character after decoding, over 4096
+  bytes) changes nothing. An empty report forgets the directory.
+- **Working directory, OSC 9;9, added beyond the spec's list.** The spec
+  lists OSC 7. PowerShell and `cmd` do not send it: Windows Terminal's
+  shell-integration guide has them send ConEmu's `OSC 9 ; 9 ; path`, the
+  path plain or in double quotes. BugTussle is Windows first, so without
+  this "new tab in the same directory" would not work in the two shells
+  most Windows users run. Only `9;9` is handled. The other uses of OSC 9
+  (notifications, progress) stay "later", as the spec has them.
+- **Shell marks, OSC 133** (the FinalTerm marks every shell integration
+  sends): `A` prompt start, `B` end of prompt and start of the command
+  line, `C` start of output, `D` command finished, with an optional exit
+  status. Options after the letter (`aid=`, kitty's `click_events=`,
+  `cmdline_url=`) are ignored. Letters from the longer "semantic prompts"
+  proposal (`P`, `N`, `I`, `L`) are not handled.
+- **Marks are kept on the row the cursor is on** when the mark arrives, and
+  travel with the row: into the scrollback, and up and down when lines are
+  inserted or deleted. Clearing the screen clears them; erasing within a
+  line does not, since a shell redrawing its prompt does exactly that.
+  The alternate screen has its own.
+- **On reflow, marks belong to the line.** When a resize joins or splits a
+  wrapped line, the marks of all its rows are combined on its first row.
+  If the line finished twice, the later status is kept.
+- **Exit statuses are 32 bits.** Windows statuses above `i32::MAX` (such as
+  `0xC000013A`, a program stopped with Ctrl+C) wrap to the negative number
+  with the same bits, as PowerShell shows them.
+- **This is the record only.** Jumping between prompts, selecting a
+  command's output and a failed-command marker are features of the
+  application, built on these marks later.
+- **Icon name, OSC 1.** OSC 0 sets the title and the icon name, OSC 1 the
+  icon name alone, OSC 2 the title alone, as in xterm. The icon name is
+  cleaned and cut like a title.
+- **One existing snapshot changed, with this reason:** `title-and-bell` sets
+  both names with OSC 0 and then the title alone with OSC 2. Its snapshot
+  gained the line `icon "first"`, which is the state the screen was
+  already supposed to have and now records.
+- **Golden snapshots gained** an `icon` line, a `cwd` line, and the shell
+  marks after each row, each present only when there is something to show.
+
 ## 2026-12-13 (T1, clipboard)
 
 - **OSC 52 is xterm's "Manipulate Selection Data"**: `OSC 52 ; Pc ; Pd`.
