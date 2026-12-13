@@ -52,6 +52,8 @@ modes default               modes that differ from power-on: +on, -off
 tabs none                   columns with a tab stop
 title "t"                   only when a title is set
 bells 1                     only when the bell has rung
+cursor-style 2              only when DECSCUSR set a cursor shape
+replies \e[0n               only when the terminal owes the program replies
 --- scrollback (1)          only when lines have scrolled off
 |old   |
 --- screen

@@ -1,0 +1,4 @@
+# DECSCUSR sets the cursor shape; an out-of-range value is ignored.
+size 8x2
+---
+\e[5 q\e[9 q

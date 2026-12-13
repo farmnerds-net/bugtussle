@@ -1,0 +1,4 @@
+# Cursor position reports are one-based, relative to the scroll region in origin mode, and name the last column while a wrap is pending.
+size 8x6
+---
+\e[6nab\e[6n\r\nabcdefgh\e[6n\e[3;5r\e[?6h\e[2;3H\e[6n\e[?6n

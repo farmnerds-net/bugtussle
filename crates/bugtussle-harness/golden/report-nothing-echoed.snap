@@ -1,0 +1,10 @@
+size 12x2
+cursor 0,2
+pen default
+region 0-1
+modes default
+tabs 8
+title "rm -rf ~"
+--- screen
+|ok          |
+|            |

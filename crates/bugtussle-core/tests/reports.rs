@@ -1,0 +1,342 @@
+//! Tests for the replies the terminal sends back to the program. The
+//! formats are those of the xterm control-sequence documentation.
+
+// Helper functions in an integration test are test code, but clippy's
+// allow-expect-in-tests setting only covers `#[test]` functions themselves.
+#![allow(clippy::expect_used)]
+
+mod common;
+
+use bugtussle_core::Terminal;
+use bugtussle_core::screen::MAX_PENDING_REPLY_BYTES;
+use common::{Event, parse};
+use proptest::prelude::*;
+
+/// Feed `input` to a 20x6 terminal and return its replies as text.
+fn replies(input: &str) -> String {
+    replies_at(20, 6, input)
+}
+
+fn replies_at(cols: usize, rows: usize, input: &str) -> String {
+    let mut term = Terminal::new(cols, rows);
+    term.advance(input.as_bytes());
+    String::from_utf8(term.take_replies()).expect("replies are ASCII")
+}
+
+// --- Device status ----------------------------------------------------------
+
+#[test]
+fn status_report_says_ok() {
+    assert_eq!(replies("\x1b[5n"), "\x1b[0n");
+}
+
+#[test]
+fn cursor_position_report_is_one_based() {
+    assert_eq!(replies("\x1b[6n"), "\x1b[1;1R");
+    assert_eq!(replies("\x1b[3;7H\x1b[6n"), "\x1b[3;7R");
+    assert_eq!(replies("ab\r\ncd\x1b[6n"), "\x1b[2;3R");
+}
+
+#[test]
+fn cursor_position_report_with_a_pending_wrap_is_the_last_column() {
+    assert_eq!(replies_at(5, 2, "abcde\x1b[6n"), "\x1b[1;5R");
+}
+
+#[test]
+fn cursor_position_report_is_relative_in_origin_mode() {
+    assert_eq!(replies("\x1b[3;5r\x1b[?6h\x1b[2;4H\x1b[6n"), "\x1b[2;4R");
+    // Without origin mode the same cell is reported in screen coordinates.
+    assert_eq!(replies("\x1b[3;5r\x1b[4;4H\x1b[6n"), "\x1b[4;4R");
+}
+
+#[test]
+fn dec_cursor_position_report_carries_the_private_marker() {
+    assert_eq!(replies("\x1b[3;7H\x1b[?6n"), "\x1b[?3;7R");
+}
+
+#[test]
+fn unknown_status_requests_get_no_reply() {
+    assert_eq!(replies("\x1b[n\x1b[0n\x1b[7n\x1b[?5n\x1b[?15n"), "");
+}
+
+// --- Device attributes and version -----------------------------------------
+
+#[test]
+fn primary_device_attributes() {
+    assert_eq!(replies("\x1b[c"), "\x1b[?62;22c");
+    assert_eq!(replies("\x1b[0c"), "\x1b[?62;22c");
+    assert_eq!(replies("\x1bZ"), "\x1b[?62;22c");
+    assert_eq!(replies("\x1b[1c"), "");
+}
+
+#[test]
+fn secondary_device_attributes() {
+    let reply = replies("\x1b[>c");
+    assert_eq!(reply, replies("\x1b[>0c"));
+    let inner = reply
+        .strip_prefix("\x1b[>")
+        .and_then(|rest| rest.strip_suffix('c'))
+        .expect("CSI > ... c");
+    let fields: Vec<u32> = inner
+        .split(';')
+        .map(|field| field.parse().unwrap())
+        .collect();
+    assert_eq!(fields.len(), 3);
+    assert_eq!(fields[0], 1, "terminal type: VT220");
+    assert_eq!(fields[2], 0, "ROM cartridge: always zero");
+    // The firmware version is the crate version as one number.
+    let expected = bugtussle_core::VERSION.split('.').fold(0, |number, part| {
+        number * 100 + part.parse::<u32>().unwrap()
+    });
+    assert_eq!(fields[1], expected);
+    assert_eq!(replies("\x1b[>1c"), "");
+}
+
+#[test]
+fn version_report_names_the_terminal() {
+    let expected = format!("\x1bP>|BugTussle {}\x1b\\", bugtussle_core::VERSION);
+    assert_eq!(replies("\x1b[>q"), expected);
+    assert_eq!(replies("\x1b[>0q"), expected);
+    assert_eq!(replies("\x1b[>1q"), "");
+}
+
+#[test]
+fn text_area_size_report() {
+    assert_eq!(replies_at(80, 24, "\x1b[18t"), "\x1b[8;24;80t");
+}
+
+// --- Modes ------------------------------------------------------------------
+
+#[test]
+fn mode_requests_report_set_reset_and_unknown() {
+    // Autowrap is on at power-up; bracketed paste is off.
+    assert_eq!(replies("\x1b[?7$p"), "\x1b[?7;1$y");
+    assert_eq!(replies("\x1b[?2004$p"), "\x1b[?2004;2$y");
+    assert_eq!(replies("\x1b[?2004h\x1b[?2004$p"), "\x1b[?2004;1$y");
+    assert_eq!(replies("\x1b[?7l\x1b[?7$p"), "\x1b[?7;2$y");
+    // A mode this terminal does not have.
+    assert_eq!(replies("\x1b[?31337$p"), "\x1b[?31337;0$y");
+}
+
+#[test]
+fn every_tracked_private_mode_can_be_queried() {
+    for mode in [
+        1, 5, 6, 9, 12, 1000, 1002, 1003, 1004, 1006, 1007, 2004, 2026,
+    ] {
+        assert_eq!(
+            replies(&format!("\x1b[?{mode}$p\x1b[?{mode}h\x1b[?{mode}$p")),
+            format!("\x1b[?{mode};2$y\x1b[?{mode};1$y"),
+            "mode {mode}"
+        );
+    }
+    // Cursor visibility is the one that starts set.
+    assert_eq!(
+        replies("\x1b[?25$p\x1b[?25l\x1b[?25$p"),
+        "\x1b[?25;1$y\x1b[?25;2$y"
+    );
+}
+
+#[test]
+fn alternate_screen_modes_report_which_screen_is_showing() {
+    for mode in [47, 1047, 1049] {
+        assert_eq!(
+            replies(&format!("\x1b[?{mode}$p\x1b[?{mode}h\x1b[?1049$p")),
+            format!("\x1b[?{mode};2$y\x1b[?1049;1$y"),
+            "mode {mode}"
+        );
+    }
+}
+
+#[test]
+fn ansi_mode_requests() {
+    assert_eq!(replies("\x1b[4$p\x1b[4h\x1b[4$p"), "\x1b[4;2$y\x1b[4;1$y");
+    assert_eq!(replies("\x1b[20$p"), "\x1b[20;2$y");
+    assert_eq!(replies("\x1b[2$p"), "\x1b[2;0$y");
+}
+
+// --- DECRQSS ---------------------------------------------------------------
+
+#[test]
+fn request_status_string_for_sgr() {
+    assert_eq!(replies("\x1bP$qm\x1b\\"), "\x1bP1$r0m\x1b\\");
+    assert_eq!(
+        replies("\x1b[1;4;31m\x1bP$qm\x1b\\"),
+        "\x1bP1$r0;1;4;31m\x1b\\"
+    );
+    assert_eq!(
+        replies("\x1b[2;3;4:3;5;7;8;9;53m\x1bP$qm\x1b\\"),
+        "\x1bP1$r0;2;3;4:3;5;7;8;9;53m\x1b\\"
+    );
+    assert_eq!(
+        replies("\x1b[92;104m\x1bP$qm\x1b\\"),
+        "\x1bP1$r0;92;104m\x1b\\"
+    );
+    assert_eq!(
+        replies("\x1b[38;5;200;48;2;1;2;3;58;5;9m\x1bP$qm\x1b\\"),
+        "\x1bP1$r0;38:5:200;48:2::1:2:3;58:5:9m\x1b\\"
+    );
+}
+
+#[test]
+fn the_sgr_status_string_recreates_the_pen() {
+    // Feeding the reported parameters to a fresh terminal gives the same pen.
+    let inputs = [
+        "\x1b[1;3;4:5;7;35;46m",
+        "\x1b[38;2;10;20;30;48;5;99;58;2;1;2;3;9m",
+        "\x1b[97;100;21;53m",
+        "\x1b[m",
+    ];
+    for input in inputs {
+        let mut term = Terminal::new(10, 2);
+        term.advance(input.as_bytes());
+        let pen = term.screen().pen();
+        term.advance(b"\x1bP$qm\x1b\\");
+        let reply = String::from_utf8(term.take_replies()).unwrap();
+        let setting = reply
+            .strip_prefix("\x1bP1$r")
+            .and_then(|rest| rest.strip_suffix("\x1b\\"))
+            .expect("a valid DECRQSS reply");
+        let mut fresh = Terminal::new(10, 2);
+        fresh.advance(format!("\x1b[{setting}").as_bytes());
+        assert_eq!(
+            fresh.screen().pen(),
+            pen,
+            "{input:?} reported as {setting:?}"
+        );
+    }
+}
+
+#[test]
+fn request_status_string_for_margins_and_cursor_style() {
+    assert_eq!(replies("\x1bP$qr\x1b\\"), "\x1bP1$r1;6r\x1b\\");
+    assert_eq!(replies("\x1b[2;4r\x1bP$qr\x1b\\"), "\x1bP1$r2;4r\x1b\\");
+    assert_eq!(replies("\x1bP$q q\x1b\\"), "\x1bP1$r0 q\x1b\\");
+    assert_eq!(replies("\x1b[4 q\x1bP$q q\x1b\\"), "\x1bP1$r4 q\x1b\\");
+}
+
+#[test]
+fn request_status_string_for_an_unknown_setting_says_invalid() {
+    assert_eq!(replies("\x1bP$qz\x1b\\"), "\x1bP0$r\x1b\\");
+    assert_eq!(replies("\x1bP$q\x1b\\"), "\x1bP0$r\x1b\\");
+    assert_eq!(replies("\x1bP$qmmmmmmmmmmmm\x1b\\"), "\x1bP0$r\x1b\\");
+}
+
+#[test]
+fn other_device_control_strings_get_no_reply() {
+    assert_eq!(replies("\x1bPqsixel data\x1b\\\x1bP+q544e\x1b\\"), "");
+}
+
+// --- Cursor style ---------------------------------------------------------
+
+#[test]
+fn cursor_style_is_tracked() {
+    let mut term = Terminal::new(10, 2);
+    assert_eq!(term.screen().cursor_style(), 0);
+    term.advance(b"\x1b[5 q");
+    assert_eq!(term.screen().cursor_style(), 5);
+    term.advance(b"\x1b[9 q");
+    assert_eq!(
+        term.screen().cursor_style(),
+        5,
+        "out-of-range styles are ignored"
+    );
+    term.advance(b"\x1b[ q");
+    assert_eq!(term.screen().cursor_style(), 0);
+    term.advance(b"\x1b[2 q\x1bc");
+    assert_eq!(
+        term.screen().cursor_style(),
+        0,
+        "a full reset restores the default"
+    );
+}
+
+// --- Safety -----------------------------------------------------------------
+
+#[test]
+fn nothing_the_program_wrote_is_ever_echoed_back() {
+    // Title reports, icon reports, answerback, and the window reports other
+    // than the size in cells: none of them is answered.
+    let hostile = "\x1b]2;rm -rf ~\x07\x1b[21t\x1b[20t\x1b[19t\x1b[14t\x1b[13t\x1b[11t\x05";
+    assert_eq!(replies(hostile), "");
+}
+
+#[test]
+fn replies_wait_until_taken_and_come_out_in_order() {
+    let mut term = Terminal::new(10, 2);
+    term.advance(b"\x1b[5n");
+    term.advance(b"x\x1b[6n");
+    assert_eq!(term.screen().replies(), b"\x1b[0n\x1b[1;2R");
+    assert_eq!(term.take_replies(), b"\x1b[0n\x1b[1;2R");
+    assert_eq!(term.take_replies(), b"");
+    // A reset does not swallow replies already owed.
+    term.advance(b"\x1b[5n\x1bc");
+    assert_eq!(term.take_replies(), b"\x1b[0n");
+}
+
+#[test]
+fn a_flood_of_requests_cannot_grow_the_reply_buffer_without_bound() {
+    let mut term = Terminal::new(10, 2);
+    let flood = "\x1b[5n".repeat(100_000);
+    term.advance(flood.as_bytes());
+    let pending = term.screen().replies().len();
+    assert!(pending <= MAX_PENDING_REPLY_BYTES);
+    assert!(
+        pending > MAX_PENDING_REPLY_BYTES - 8,
+        "the buffer fills before it stops"
+    );
+    // Whole replies only: nothing is cut in half.
+    assert_eq!(pending % 4, 0);
+    // Once drained, requests are answered again.
+    term.take_replies();
+    term.advance(b"\x1b[5n");
+    assert_eq!(term.take_replies(), b"\x1b[0n");
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(1500))]
+
+    /// Whatever the program sends, the replies are complete, well-formed
+    /// control sequences made only of printable ASCII: never text to be
+    /// typed into the shell, never a sequence cut short.
+    #[test]
+    fn replies_are_always_well_formed(
+        pieces in prop::collection::vec(
+            prop_oneof![
+                3 => prop::sample::select(vec![
+                    "\x1b[5n", "\x1b[6n", "\x1b[?6n", "\x1b[c", "\x1b[>c", "\x1b[>q", "\x1bZ",
+                    "\x1b[18t", "\x1b[21t", "\x1b[?7$p", "\x1b[?2026$p", "\x1b[4$p",
+                    "\x1bP$qm\x1b\\", "\x1bP$qr\x1b\\", "\x1bP$q q\x1b\\", "\x1bP$q", "\x1b\\",
+                    "\x1b[?6h", "\x1b[2;4r", "\x1b[1;38;5;9m", "\x1b[3 q", "\x1bc", "\x18",
+                ]).prop_map(|s| s.as_bytes().to_vec()),
+                2 => prop::collection::vec(any::<u8>(), 1..8),
+                1 => "[a-z\r\n]{1,6}".prop_map(String::into_bytes),
+            ],
+            0..80,
+        ),
+        size in (1usize..20, 1usize..8),
+    ) {
+        let mut term = Terminal::new(size.0, size.1);
+        for piece in &pieces {
+            term.advance(piece);
+        }
+        let replies = term.take_replies();
+        prop_assert!(replies.iter().all(|byte| *byte == 0x1B || (0x20..0x7F).contains(byte)));
+        let events = parse(&replies);
+        let mut inside_string = false;
+        for event in &events {
+            match event {
+                Event::Csi { ignore: false, .. } => prop_assert!(!inside_string),
+                Event::Hook { ignore: false, .. } => {
+                    prop_assert!(!inside_string);
+                    inside_string = true;
+                }
+                Event::Put(_) => prop_assert!(inside_string),
+                Event::Unhook => inside_string = false,
+                // The backslash of the string terminator.
+                Event::Esc { byte: b'\\', .. } => prop_assert!(!inside_string),
+                other => prop_assert!(false, "unexpected {:?} in replies", other),
+            }
+        }
+        prop_assert!(!inside_string, "a reply was cut short");
+    }
+}
