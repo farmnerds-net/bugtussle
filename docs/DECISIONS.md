@@ -4,6 +4,22 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T2, column operations)
+
+- **DECIC and DECDC work on every line of the scrolling region**, between
+  the left and right margins, at the cursor's column, and only when the
+  cursor is inside the region both ways (xterm's `xtermColScroll`). They
+  are ICH and DCH done on each line, so the same code does both, wide
+  characters included. The cursor does not move and a pending wrap stays
+  pending, since xterm puts the cursor back exactly as it was.
+- **DECBI and DECFI follow xterm's `xtermColIndex`.** Away from the
+  margin they are cursor-left and cursor-right, with everything those do
+  (the back index reverse-wraps if reverse wrap is on). At the left
+  margin DECBI inserts a column there; at the right margin DECFI deletes
+  the column at the left margin. If the cursor's line is outside the
+  scrolling region, at the margin nothing happens at all.
+- **All four need level 4**, as in xterm.
+
 ## 2026-12-13 (T2, attribute rectangles, SGR report)
 
 - **XTREPORTSGR (`CSI Pt;Pl;Pb;Pr # |`) is answered without asking.**
