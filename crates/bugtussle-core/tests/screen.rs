@@ -505,6 +505,18 @@ fn deleting_from_inside_one_wide_character_to_inside_the_next_leaves_neither() {
 }
 
 #[test]
+fn a_deleted_line_does_not_go_to_the_history() {
+    // Only scrolling saves lines. A line deleted at the top row is gone,
+    // unlike one scrolled off it.
+    let t = term(6, 2, "one\r\ntwo\x1b[1;1H\x1b[M");
+    assert_eq!(lines(&t), ["two", ""]);
+    assert_eq!(t.screen().scrollback().len(), 0);
+    let t = term(6, 2, "one\r\ntwo\x1b[S");
+    assert_eq!(lines(&t), ["two", ""]);
+    assert_eq!(t.screen().scrollback().len(), 1);
+}
+
+#[test]
 fn one_column_screen_drops_wide_characters() {
     let t = term(1, 2, "日a");
     assert_eq!(lines(&t), ["a", ""]);

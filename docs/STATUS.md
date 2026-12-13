@@ -13,7 +13,7 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 | --- | --- |
 | 8-hour fuzz run clean (four 2-hour shards) | Workflow ready; the gate run is made on the final T1 commit |
 | Golden-screen tests pass | Passing: 87 cases |
-| Differential tests pass | Passing: 71 golden cases and 3,000 generated streams per run, 23 disagreements triaged |
+| Differential tests pass | Passing: 71 golden cases and 3,000 generated streams per run, compared on text, cursor, styles, hyperlinks and history; 29 disagreements triaged |
 | Width tests pass | Passing: every code point against the Unicode data files; cluster widths covered by the screen and golden tests |
 | No window code exists | Enforced in CI |
 
@@ -32,7 +32,7 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 | Selection and input encoder | Moved to T2, with mouse reporting and keyboard encodings; see `docs/DECISIONS.md` |
 | Scrollback | Bounded and working; compact ring-buffer storage is T5 work |
 | Harness: golden screens | Done: format, runner, 87 reviewed cases |
-| Harness: differential tests against `alacritty_terminal` | Done: text, cursor and screen compared; styles and scrollback not yet |
+| Harness: differential tests against `alacritty_terminal` | Done: text, cursor, cell styles, hyperlinks and history compared |
 | Fuzz targets (`cargo-fuzz`) and the sharded CI job | Done: two targets, 10 minutes per commit in CI, gate run by pushing a `gate/` branch |
 | Parser and screen-update micro-benchmarks | Done: 14 workloads; CI fails a change that costs over 5% more instructions on any of them; wall-clock runs wait for the VM |
 
@@ -64,6 +64,7 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 - T1: clipboard access (OSC 52). Programs can write; reading is off unless the application allows it.
 - T1: shell integration: working directory, prompt and command marks, icon name. Every OSC on the spec's "v1 must" list is now handled.
 - T1: left and right margins (DECLRMM, DECSLRM).
+- T1: differential tests widened to styles, hyperlinks and history; no bug of ours found, four differences triaged.
 
 ## Parked
 
