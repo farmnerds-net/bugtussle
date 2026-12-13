@@ -135,6 +135,14 @@ pub struct Modes {
     /// DECLRMM (`?69`): the left and right margins can be set with DECSLRM,
     /// and `CSI s` means that rather than "save cursor".
     pub left_right_margins: bool,
+    /// `?40`: DECCOLM is allowed to switch between 80 and 132 columns. An
+    /// xterm setting more than a mode: no reset turns it off.
+    pub allow_column_mode: bool,
+    /// DECCOLM (`?3`): the terminal is in 132-column mode.
+    pub column_132: bool,
+    /// DECNCSM (`?95`): switching columns with DECCOLM leaves the screen's
+    /// contents alone.
+    pub keep_on_column_change: bool,
 }
 
 impl Default for Modes {
@@ -159,6 +167,9 @@ impl Default for Modes {
             mouse_sgr: false,
             alternate_scroll: false,
             left_right_margins: false,
+            allow_column_mode: false,
+            column_132: false,
+            keep_on_column_change: false,
         }
     }
 }
@@ -196,6 +207,9 @@ pub struct Screen {
     right: usize,
 
     modes: Modes,
+    /// The conformance level set by DECSCL, 1 to 5: which generation of DEC
+    /// terminal to behave as. A few features only exist from a level up.
+    level: u8,
     tab_stops: Vec<bool>,
     charsets: [Charset; 2],
     active_charset: usize,
@@ -238,6 +252,10 @@ pub struct Screen {
     dcs: report::Dcs,
 }
 
+/// The highest conformance level, and the one the terminal starts at: a
+/// VT520.
+const MAX_LEVEL: u8 = 5;
+
 fn default_tab_stops(cols: usize) -> Vec<bool> {
     (0..cols).map(|col| col % 8 == 0 && col != 0).collect()
 }
@@ -279,6 +297,7 @@ impl Screen {
             palette: Palette::default(),
             clipboards: clipboard::Clipboards::default(),
             checksums: checksum::Checksums::default(),
+            level: MAX_LEVEL,
             window: window::Window::default(),
             cursor_style: 0,
             replies: Vec::new(),
@@ -378,6 +397,12 @@ impl Screen {
     /// through OSC 4 and OSC 10 to 12.
     pub fn palette(&self) -> &Palette {
         &self.palette
+    }
+
+    /// The conformance level set by DECSCL: 1 behaves as a VT100, 5, the
+    /// starting level, as a VT520.
+    pub fn conformance_level(&self) -> u8 {
+        self.level
     }
 
     /// The cursor shape the program asked for with DECSCUSR: 0 is the
@@ -943,7 +968,13 @@ impl Screen {
     }
 
     fn reset(&mut self) {
+        // xterm goes back to 80 columns on a full reset when DECCOLM had
+        // made it 132 and switching is still allowed.
+        let narrow = self.modes.column_132 && self.modes.allow_column_mode;
         let mut fresh = Self::new(self.cols, self.rows);
+        // Whether DECCOLM may switch widths is kept in xterm across every
+        // reset, like a setting.
+        fresh.modes.allow_column_mode = self.modes.allow_column_mode;
         fresh.ambiguous_wide = self.ambiguous_wide;
         fresh.scrollback_limit = self.scrollback_limit;
         fresh.bell_count = self.bell_count;
@@ -961,6 +992,9 @@ impl Screen {
         // Replies already owed to the program are still owed after a reset.
         fresh.replies = std::mem::take(&mut self.replies);
         *self = fresh;
+        if narrow {
+            self.request_columns(80);
+        }
     }
 
     /// DECSTR, the soft reset: the modes and settings a program is most
@@ -1004,6 +1038,20 @@ impl Screen {
         });
     }
 
+    /// DECSCL, `CSI Ps ; Ps " p`: behave as a terminal of level `Ps - 60`.
+    /// Changing the level is a soft reset, as in xterm, which follows the
+    /// VT220 manual and DEC STD 070 over the later manuals' "hard reset".
+    /// The second parameter chooses 7-bit or 8-bit controls in replies;
+    /// replies here are always 7-bit, because a C1 control byte is not
+    /// valid UTF-8.
+    fn set_conformance_level(&mut self, params: &Params) {
+        let level = params.get_or(0, 0);
+        if (61..=60 + u16::from(MAX_LEVEL)).contains(&level) {
+            self.soft_reset();
+            self.level = u8::try_from(level - 60).unwrap_or(MAX_LEVEL);
+        }
+    }
+
     /// DECALN: fill the screen with `E` to check alignment.
     fn alignment_test(&mut self) {
         let cell = Cell::new('E', Style::default(), CellKind::Normal);
@@ -1021,6 +1069,7 @@ impl Screen {
     fn set_dec_mode(&mut self, mode: u16, on: bool) {
         match mode {
             1 => self.modes.application_cursor_keys = on,
+            3 => self.set_column_mode(on),
             5 => self.modes.reverse_video = on,
             6 => {
                 self.modes.origin = on;
@@ -1034,6 +1083,9 @@ impl Screen {
             }
             9 => self.modes.mouse_x10 = on,
             12 => self.modes.cursor_blink = on,
+            // Left and right margins arrived with the VT420. Below that
+            // level the mode is never on, since changing level resets it.
+            69 if self.level < 4 => {}
             69 => {
                 self.modes.left_right_margins = on;
                 if !on {
@@ -1048,6 +1100,9 @@ impl Screen {
                 }
             }
             25 => self.modes.cursor_visible = on,
+            40 => self.modes.allow_column_mode = on,
+            // "No clearing on column change" arrived with the VT510.
+            95 if self.level >= 5 => self.modes.keep_on_column_change = on,
             47 => self.set_alternate(on),
             1047 => {
                 if !on && self.alternate_active {
@@ -1082,6 +1137,31 @@ impl Screen {
             2026 => self.modes.synchronized_output = on,
             _ => {}
         }
+    }
+
+    /// DECCOLM, `?3`: 132 columns or 80. Nothing happens unless `?40` allows
+    /// it, which it does not at power-on, as in xterm. The screen is
+    /// cleared (unless DECNCSM says to keep it), the margins go and the
+    /// cursor goes home; the change of width itself is the application's
+    /// to make, so it is requested, and only when window operations are
+    /// allowed. (xterm: `srm_DECCOLM` and `set_column_mode`.)
+    fn set_column_mode(&mut self, wide: bool) {
+        if !self.modes.allow_column_mode {
+            return;
+        }
+        if !self.modes.keep_on_column_change {
+            self.erase_rows(0, self.rows);
+        }
+        let cols = if wide { 132 } else { 80 };
+        if wide != self.modes.column_132 || self.cols != usize::from(cols) {
+            self.request_columns(cols);
+        }
+        self.modes.column_132 = wide;
+        self.top = 0;
+        self.bottom = self.rows - 1;
+        self.left = 0;
+        self.right = self.cols - 1;
+        self.cursor = Cursor::default();
     }
 
     fn set_ansi_mode(&mut self, mode: u16, on: bool) {
@@ -1496,6 +1576,7 @@ impl Perform for Screen {
             (b"*", b'y') => self.report_checksum(params),
             (b"#", b'y') => self.select_checksum_extension(params),
             (b"!", b'p') => self.soft_reset(),
+            (b"\"", b'p') => self.set_conformance_level(params),
             (b"$", b'p') => self.request_mode(params, false),
             (b"?$", b'p') => self.request_mode(params, true),
             (b" ", b'q') => {

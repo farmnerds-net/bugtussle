@@ -4,6 +4,59 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T2, conformance level, 132 columns, clipboard data)
+
+- **DECSCL (`CSI Ps ; Ps " p`) sets a conformance level from 1 to 5, and
+  the terminal starts at 5**, a VT520, which is how esctest2 expects xterm
+  to be set up. Changing level is a soft reset, as in xterm, which sides
+  with the VT220 manual and DEC STD 070 against the later manuals' "hard
+  reset". A full reset returns to level 5; a soft reset keeps the level.
+- **Replies are always 7-bit.** DECSCL's second parameter asks for 7-bit
+  or 8-bit controls in replies. A C1 control byte is not valid UTF-8, and
+  T1 already decided C1 bytes are not controls here, so the parameter is
+  accepted and DECRQSS reports 7-bit whatever was asked.
+- **Three things depend on the level, the ones esctest2 checks:** mode
+  requests (DECRQM) from level 3, left and right margins (DECLRMM,
+  DECSLRM) and checksum reports from level 4, DECNCSM from level 5. xterm
+  gates some sixty places by level; the rest are not reproduced, because
+  no program lowers the level in practice and nothing tests them.
+- **Device attributes are not changed yet.** esctest2's two DA tests want
+  xterm's exact feature list, which includes a printer, a locator and
+  national character sets that BugTussle does not have; its two DA2 tests
+  want terminal type 64 and a version between 314 and 999, which is to say
+  an xterm patch number. What to claim is a question about real programs
+  (vim reads the DA2 number), so it is decided with the real-app scripts.
+  Until then the four tests stay on the failing list. The likely outcome
+  is an honest DA1 (level 65 with the features that exist), which the DA1
+  tests cannot pass and which would move them to the skip list with that
+  reason.
+- **DECCOLM (`?3`) switches between 80 and 132 columns by asking the
+  application**, with the same `WindowRequest` a resize sequence makes, so
+  it needs window operations allowed. It does nothing at all unless `?40`
+  allows it, which it does not at power-on, as with xterm's `c132`. The
+  mode clears the screen (unless DECNCSM, `?95`, says to keep it), removes
+  the margins and homes the cursor. A full reset from 132 columns asks for
+  80 again.
+- **`?40` survives every reset**, soft and full. xterm keeps it in a field
+  no reset touches and consults it during a full reset to decide whether
+  to go back to 80 columns; esctest2's RIS test depends on that.
+- **OSC 52 data is decoded the way xterm decodes it:** the characters of
+  the base64 alphabet count, everything else is skipped, leftover bits are
+  dropped. This reverses a T1 decision to ignore anything but clean
+  base64, which rested on a wrong belief about xterm. Line-wrapped base64
+  and base64 with junk after it now work, as they do in xterm; esctest2
+  sends the latter. One T1 protection is kept in a narrower form: data
+  with no base64 character in it at all is ignored, so garbage cannot
+  empty the user's clipboard, while an empty `Pd` still can.
+- **esctest2 is told window operations are enabled**
+  (`--options xtermWinopsEnabled`), because in the session they are.
+  Without the option esctest2 expects the tests that need them to fail and
+  counts a pass as an error. Seven tests that were set aside now run.
+- **The session has pretend clipboards** (`Session::open_clipboards`): it
+  keeps what programs write and answers reads from it, playing the
+  application as it does for the window. Clipboard reads stay off by
+  default in the core.
+
 ## 2026-12-13 (T2, window operations and titles)
 
 - **What a program asks of the window becomes a request for the

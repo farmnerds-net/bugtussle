@@ -18,30 +18,32 @@ fn value(byte: u8) -> Option<u32> {
     }
 }
 
-/// Decode `text`. Padding may be present or left off, as programs do both.
-/// Anything else that is not base64 gives `None`: a character outside the
-/// alphabet, padding in the wrong place, or a length no encoder produces.
-pub(crate) fn decode(text: &[u8]) -> Option<Vec<u8>> {
-    let unpadded = match text {
-        [rest @ .., b'=', b'='] if text.len().is_multiple_of(4) => rest,
-        [rest @ .., b'='] if text.len().is_multiple_of(4) => rest,
-        _ => text,
-    };
-    if unpadded.len() % 4 == 1 {
-        return None;
-    }
-    let mut out = Vec::with_capacity(unpadded.len() / 4 * 3 + 2);
-    for group in unpadded.chunks(4) {
-        let mut bits = 0u32;
-        for &byte in group {
-            bits = bits << 6 | value(byte)?;
+/// Decode `text` the way xterm does (`AppendToSelectionBuffer` in
+/// `button.c`): every character of the alphabet counts, in order, and
+/// every other character is skipped, padding and stray bytes alike. Bits
+/// left over at the end that do not make a whole byte are dropped. So
+/// padded, unpadded and line-wrapped base64 all decode, and so does base64
+/// with junk around it, which some programs send.
+pub(crate) fn decode(text: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len() / 4 * 3 + 2);
+    let mut bits = 0u32;
+    let mut held = 0u32;
+    for six in text.iter().copied().filter_map(value) {
+        bits = bits << 6 | six;
+        held += 6;
+        if held >= 8 {
+            held -= 8;
+            // Only the low eight bits are kept, so the bits already
+            // written out need no clearing.
+            out.push((bits >> held) as u8);
         }
-        // A short last group holds 12 or 18 bits: one or two bytes.
-        bits <<= 6 * (4 - group.len());
-        let bytes = bits.to_be_bytes();
-        out.extend_from_slice(&bytes[1..group.len()]);
     }
-    Some(out)
+    out
+}
+
+/// Whether `text` has anything in it to decode.
+pub(crate) fn has_digits(text: &[u8]) -> bool {
+    text.iter().copied().any(|byte| value(byte).is_some())
 }
 
 /// Append the padded base64 of `data` to `out`.
@@ -86,42 +88,60 @@ mod tests {
             ("foobar", "Zm9vYmFy"),
         ] {
             assert_eq!(encoded(plain.as_bytes()), coded);
-            assert_eq!(decode(coded.as_bytes()).as_deref(), Some(plain.as_bytes()));
+            assert_eq!(decode(coded.as_bytes()), plain.as_bytes());
             let unpadded = coded.trim_end_matches('=');
-            assert_eq!(
-                decode(unpadded.as_bytes()).as_deref(),
-                Some(plain.as_bytes())
-            );
+            assert_eq!(decode(unpadded.as_bytes()), plain.as_bytes());
         }
     }
 
     #[test]
     fn every_byte_value_survives() {
         let all: Vec<u8> = (0..=255).collect();
-        assert_eq!(decode(encoded(&all).as_bytes()), Some(all));
-        assert_eq!(decode(b"+/+/").as_deref(), Some(&[0xFB, 0xFF, 0xBF][..]));
+        assert_eq!(decode(encoded(&all).as_bytes()), all);
+        assert_eq!(decode(b"+/+/"), [0xFB, 0xFF, 0xBF]);
     }
 
     #[test]
-    fn what_is_not_base64_is_refused() {
-        for bad in [
-            "?",
-            "Zg=",
-            "Z",
-            "Zm9vY",
-            "Zg==Zg==",
-            "Z=g=",
-            "=Zg=",
-            "====",
-            "Zg===",
-            "Zm 9v",
-            "Zm9v\n",
-            "Zm9v-_",
-            "Zm9v\u{e9}",
-            "Zm9=v",
-            "Z===",
+    fn characters_outside_the_alphabet_are_skipped() {
+        // As in xterm. The apostrophe is what esctest2 sends after its
+        // data under Python 3; the line break is what `base64` prints.
+        for (text, plain) in [
+            ("Zm9v'", "foo"),
+            ("Zm 9v", "foo"),
+            ("Zm9v\n", "foo"),
+            ("Zm9\r\nvYmFy", "foobar"),
+            ("Zm9v\u{e9}", "foo"),
+            ("Zm9v-_", "foo"),
+            ("=Zg=", "f"),
+            ("Z=g=", "f"),
+            ("Zm9=v", "foo"),
+            ("Zg===", "f"),
         ] {
-            assert_eq!(decode(bad.as_bytes()), None, "{bad:?}");
+            assert_eq!(decode(text.as_bytes()), plain.as_bytes(), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn bits_that_do_not_make_a_byte_are_dropped() {
+        // One character is six bits: no byte. Five characters are thirty:
+        // three bytes and six bits over.
+        assert_eq!(decode(b"Z"), []);
+        assert_eq!(decode(b"Zm9vY"), b"foo");
+        assert_eq!(decode(b"?"), []);
+        assert_eq!(decode(b"===="), []);
+        // Two encodings run together are one stream of bits, not two
+        // strings: the padding between them is skipped like any other
+        // stray character.
+        assert_eq!(decode(b"Zg==Zg=="), [0x66, 0x06, 0x60]);
+    }
+
+    #[test]
+    fn having_digits_means_having_a_character_of_the_alphabet() {
+        for text in ["Z", "a", "0", "+", "/", "??a??", " Zg=="] {
+            assert!(has_digits(text.as_bytes()), "{text:?}");
+        }
+        for text in ["", "?", "====", " \n", "-_", "\u{e9}"] {
+            assert!(!has_digits(text.as_bytes()), "{text:?}");
         }
     }
 
@@ -132,28 +152,46 @@ mod tests {
         fn agrees_with_the_base64_crate(data in prop::collection::vec(any::<u8>(), 0..200)) {
             let padded = STANDARD.encode(&data);
             prop_assert_eq!(&encoded(&data), &padded);
-            prop_assert_eq!(decode(padded.as_bytes()), Some(data.clone()));
-            prop_assert_eq!(decode(STANDARD_NO_PAD.encode(&data).as_bytes()), Some(data));
+            prop_assert_eq!(decode(padded.as_bytes()), data.clone());
+            prop_assert_eq!(decode(STANDARD_NO_PAD.encode(&data).as_bytes()), data);
         }
 
-        /// Whatever the text, decoding never panics, and it accepts nothing
-        /// the `base64` crate refuses in both its padded and unpadded forms.
+        /// Whatever the text, decoding never panics, and it gives the whole
+        /// bytes of the six-bit values of the alphabet's characters, in
+        /// order: worked out here the slow way, as a string of bits.
         #[test]
-        fn accepts_nothing_the_base64_crate_refuses(
-            text in prop::collection::vec(prop::sample::select(b"AZaz09+/= -_\n".to_vec()), 0..24),
+        fn decodes_the_alphabets_characters_and_nothing_else(
+            text in prop::collection::vec(prop::sample::select(b"AZaz09+/= -_\n'".to_vec()), 0..40),
         ) {
-            if let Some(ours) = decode(&text) {
-                let theirs = STANDARD.decode(&text).or_else(|_| STANDARD_NO_PAD.decode(&text));
-                // The crate also refuses a last character with stray low
-                // bits set, which no encoder writes; this decoder ignores
-                // them. That is the one allowed difference.
-                if let Ok(theirs) = theirs {
-                    prop_assert_eq!(ours, theirs);
-                } else {
-                    let stray_bits_only = text.iter().all(|byte| value(*byte).is_some() || *byte == b'=');
-                    prop_assert!(stray_bits_only, "accepted {:?}", String::from_utf8_lossy(&text));
+            let mut stream = String::new();
+            for &byte in &text {
+                if let Some(position) = ALPHABET.iter().position(|&letter| letter == byte) {
+                    stream.push_str(&format!("{position:06b}"));
                 }
             }
+            let (whole, _) = stream.as_bytes().as_chunks::<8>();
+            let expected: Vec<u8> = whole
+                .iter()
+                .map(|byte| {
+                    let digits = std::str::from_utf8(byte).unwrap_or("0");
+                    u8::from_str_radix(digits, 2).unwrap_or(0)
+                })
+                .collect();
+            prop_assert_eq!(decode(&text), expected);
+        }
+
+        /// Stray characters between the real ones change nothing.
+        #[test]
+        fn junk_between_the_characters_changes_nothing(
+            data in prop::collection::vec(any::<u8>(), 0..60),
+            junk in prop::collection::vec((0usize..90, prop::sample::select(b"= '\n?-".to_vec())), 0..12),
+        ) {
+            let mut text = STANDARD.encode(&data).into_bytes();
+            for (at, byte) in junk {
+                let at = at.min(text.len());
+                text.insert(at, byte);
+            }
+            prop_assert_eq!(decode(&text), data);
         }
     }
 }

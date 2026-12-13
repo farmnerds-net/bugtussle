@@ -376,6 +376,17 @@ fn describe_modes(modes: &Modes) -> String {
             modes.left_right_margins,
             defaults.left_right_margins,
         ),
+        (
+            "allow-column-mode",
+            modes.allow_column_mode,
+            defaults.allow_column_mode,
+        ),
+        ("132-columns", modes.column_132, defaults.column_132),
+        (
+            "keep-on-column-change",
+            modes.keep_on_column_change,
+            defaults.keep_on_column_change,
+        ),
         ("mouse-x10", modes.mouse_x10, defaults.mouse_x10),
         ("mouse-normal", modes.mouse_normal, defaults.mouse_normal),
         (
@@ -594,6 +605,9 @@ pub fn snapshot(term: &Terminal) -> String {
     }
     if screen.bell_count() > 0 {
         let _ = writeln!(out, "bells {}", screen.bell_count());
+    }
+    if screen.conformance_level() != 5 {
+        let _ = writeln!(out, "level {}", screen.conformance_level());
     }
     if screen.title_modes() != 0 {
         let _ = writeln!(out, "title-modes {}", screen.title_modes());

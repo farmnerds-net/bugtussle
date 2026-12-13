@@ -275,6 +275,15 @@ impl Screen {
         self.window.requests.push_back(request);
     }
 
+    /// Ask the application for this many columns, keeping the rows: what
+    /// DECCOLM does.
+    pub(super) fn request_columns(&mut self, cols: u16) {
+        self.request(WindowRequest::ResizeCells {
+            rows: Dimension::Keep,
+            cols: Dimension::To(cols),
+        });
+    }
+
     /// `CSI > Pm t` (set) and `CSI > Pm T` (reset): XTSMTITLE and
     /// XTRMTITLE. With no parameter both go back to the starting modes.
     pub(super) fn title_mode(&mut self, params: &Params, set: bool) {

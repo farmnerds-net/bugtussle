@@ -4,7 +4,7 @@ pen default
 region 0-1
 modes default
 tabs 8
-clipboard clipboard="latest" primary="primary"
+clipboard clipboard="\x9e\x8b[j\xc7\xba" primary="primary"
 --- screen
 |text        |
 |            |

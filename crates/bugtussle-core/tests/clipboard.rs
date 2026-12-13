@@ -80,7 +80,9 @@ fn clipboards_this_terminal_does_not_have_are_skipped() {
 
 #[test]
 fn a_letter_outside_the_set_makes_the_sequence_invalid() {
-    for targets in ["x", "cx", "C", "c ", "8", "c;c"] {
+    // ("c;c" used to be in this list. Its second "c" is not a target but
+    // the start of the data, which now decodes as xterm decodes it.)
+    for targets in ["x", "cx", "C", "c ", "8"] {
         assert_eq!(
             writes(&format!("\x1b]52;{targets};{HELLO}\x07")),
             [],
@@ -122,23 +124,45 @@ fn base64_of_nothing_is_a_write_of_nothing() {
 }
 
 #[test]
-fn data_that_is_not_base64_is_ignored() {
-    // xterm clears the selection here. BugTussle does not let garbage empty
-    // the user's clipboard, and an earlier write still stands.
-    for junk in ["!", "aGVsbG8", "not base64", "aGVs bG8=", "??", "aGVsbG8=?"] {
-        let got = writes(&format!("\x1b]52;c;{WORLD}\x07\x1b]52;c;{junk}\x07"));
-        let expected = if junk == "aGVsbG8" {
-            // Valid without padding.
-            "hello"
-        } else {
-            "world"
-        };
+fn stray_characters_in_the_data_are_skipped_as_in_xterm() {
+    // Changed in T2. This test used to require that anything but clean
+    // base64 be ignored, on the belief that xterm clears the selection
+    // then. xterm's source (`AppendToSelectionBuffer`) decodes the
+    // characters of the alphabet and skips the rest, and esctest2 relies
+    // on it: under Python 3 it sends a stray apostrophe after its data.
+    for (data, expected) in [
+        ("aGVsbG8", "hello"),
+        ("aGVsbG8='", "hello"),
+        ("aGVs bG8=", "hello"),
+        ("aGVsbG8=?", "hello"),
+        ("?aGVsbG8=", "hello"),
+    ] {
+        let got = writes(&format!("\x1b]52;c;{WORLD}\x07\x1b]52;c;{data}\x07"));
         assert_eq!(
             got,
             [(Selection::Clipboard, expected.to_owned())],
+            "{data:?}"
+        );
+    }
+}
+
+#[test]
+fn data_with_nothing_to_decode_does_not_empty_the_clipboard() {
+    // Decoding these the xterm way gives nothing at all. An empty `Pd`
+    // empties the clipboard on purpose; garbage must not do it by
+    // accident, so the earlier write stands. (One character of the
+    // alphabet is six bits, not a byte, but it is not garbage either: it
+    // decodes to an empty write, as in xterm.)
+    for junk in ["!", "??", "====", " ", "-_"] {
+        let got = writes(&format!("\x1b]52;c;{WORLD}\x07\x1b]52;c;{junk}\x07"));
+        assert_eq!(
+            got,
+            [(Selection::Clipboard, "world".to_owned())],
             "{junk:?}"
         );
     }
+    let got = writes(&format!("\x1b]52;c;{WORLD}\x07\x1b]52;c;Z\x07"));
+    assert_eq!(got, [(Selection::Clipboard, String::new())]);
 }
 
 #[test]

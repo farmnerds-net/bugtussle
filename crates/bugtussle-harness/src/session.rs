@@ -16,7 +16,9 @@ use std::process::ExitStatus;
 use std::time::{Duration, Instant};
 
 use bugtussle_core::Terminal;
-use bugtussle_core::screen::{Dimension, Fullscreen, Maximize, WindowInfo, WindowRequest};
+use bugtussle_core::screen::{
+    Dimension, Fullscreen, Maximize, Selection, WindowInfo, WindowRequest,
+};
 use bugtussle_pty::{Command, Output, Pty, Size};
 
 use crate::golden::snapshot;
@@ -127,6 +129,9 @@ pub struct Session {
     terminal: Terminal,
     /// The pretend window, when the session has been given one.
     window: Option<ModelWindow>,
+    /// The pretend clipboards, when the session has been given them: the
+    /// clipboard and the primary selection.
+    clipboards: Option<[Vec<u8>; 2]>,
     /// Whether the program's side of the pseudo-terminal has closed.
     ended: bool,
     /// Bytes received from the program so far.
@@ -144,6 +149,7 @@ impl Session {
             pty: Pty::spawn(command, Size::cells(cols, rows))?,
             terminal: Terminal::new(usize::from(cols), usize::from(rows)),
             window: None,
+            clipboards: None,
             ended: false,
             received: 0,
         })
@@ -171,6 +177,42 @@ impl Session {
         self.window = Some(window);
         self.terminal.screen_mut().set_window_ops(true);
         self.tell_the_core();
+    }
+
+    /// Gives the session clipboards and lets programs read them: from here
+    /// on what a program writes with OSC 52 is kept, and what it asks for
+    /// is answered from what is kept. Without this a program can write
+    /// (nothing collects it) and cannot read, as in the app by default.
+    pub fn open_clipboards(&mut self) {
+        self.clipboards = Some([Vec::new(), Vec::new()]);
+        self.terminal.screen_mut().set_clipboard_read(true);
+    }
+
+    /// What the pretend clipboard holds, if the session has clipboards.
+    #[must_use]
+    pub fn clipboard(&self, selection: Selection) -> Option<&[u8]> {
+        let held = self.clipboards.as_ref()?;
+        held.get(selection as usize).map(Vec::as_slice)
+    }
+
+    /// Plays the application's part for clipboards: collects writes and
+    /// answers reads.
+    fn serve_clipboards(&mut self) {
+        let Some(held) = &mut self.clipboards else {
+            return;
+        };
+        let screen = self.terminal.screen_mut();
+        for write in screen.take_clipboard_writes() {
+            if let Some(slot) = held.get_mut(write.selection as usize) {
+                *slot = write.data;
+            }
+        }
+        for request in screen.take_clipboard_requests() {
+            let data = held
+                .get(request.selection() as usize)
+                .map_or(&[][..], Vec::as_slice);
+            screen.answer_clipboard_request(&request, data);
+        }
     }
 
     /// The pretend window, if the session has one.
@@ -323,10 +365,12 @@ impl Session {
                 self.received += bytes.len() as u64;
                 if self.window.is_some() {
                     // A program may resize the window and ask for its size
-                    // in one breath. Every window operation ends in `t`,
-                    // so the output is shown up to each `t` and what was
-                    // asked is carried out before the rest is looked at.
-                    for piece in bytes.split_inclusive(|&byte| byte == b't') {
+                    // in one breath. Everything that asks for a resize ends
+                    // in `t` (a window operation), `h` or `l` (132-column
+                    // mode) or `c` (a full reset out of it), so the output
+                    // is shown up to each of those and what was asked is
+                    // carried out before the rest is looked at.
+                    for piece in bytes.split_inclusive(|byte| b"thlc".contains(byte)) {
                         self.terminal.advance(piece);
                         for request in self.terminal.screen_mut().take_window_requests() {
                             self.apply(request)?;
@@ -335,6 +379,7 @@ impl Session {
                 } else {
                     self.terminal.advance(&bytes);
                 }
+                self.serve_clipboards();
                 let replies = self.terminal.take_replies();
                 if !replies.is_empty() {
                     // A program may ask a question and exit without waiting

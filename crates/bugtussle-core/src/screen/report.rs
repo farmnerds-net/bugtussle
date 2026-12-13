@@ -164,6 +164,10 @@ impl Screen {
 
     /// DECRQM, `CSI Ps $ p` and `CSI ? Ps $ p`.
     pub(super) fn request_mode(&mut self, params: &Params, private: bool) {
+        // DECRQM arrived with the VT300 series.
+        if self.level < 3 {
+            return;
+        }
         let mode = params.get_or(0, 0);
         let modes = &self.modes;
         let state = if private {
@@ -175,7 +179,10 @@ impl Screen {
                 9 => Some(modes.mouse_x10),
                 12 => Some(modes.cursor_blink),
                 25 => Some(modes.cursor_visible),
+                3 => Some(modes.column_132),
+                40 => Some(modes.allow_column_mode),
                 69 => Some(modes.left_right_margins),
+                95 => Some(modes.keep_on_column_change),
                 47 | 1047 | 1049 => Some(self.alternate_active),
                 1000 => Some(modes.mouse_normal),
                 1002 => Some(modes.mouse_button_event),
@@ -229,6 +236,8 @@ impl Screen {
             b"r" => Some(format!("{};{}r", self.top + 1, self.bottom + 1)),
             b"s" => Some(format!("{};{}s", self.left + 1, self.right + 1)),
             b" q" => Some(format!("{} q", self.cursor_style)),
+            // DECSCL: the level, and 7-bit controls, which is all there is.
+            b"\"p" => Some(format!("6{};1\"p", self.level)),
             _ => None,
         };
         match setting {
