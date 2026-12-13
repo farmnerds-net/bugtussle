@@ -7,3 +7,5 @@
 cc b1860f3e8b67c939bde056a4f33ee919e86640702f38b247ec9ad7fea7d23dd7 # shrinks to text = [65, 43, 65]
 cc e99f2778a6821efa4e01e2a309403212073ac25aa2e70d479e2b46fd9b33cfac # shrinks to data = [248]
 cc f2db76562916069b67ae8903e66037e4cc4535af250877aefcc4a4c313e0977f # shrinks to text = [65, 65, 65, 65, 65, 65, 48]
+cc feddab129b2da4bc8ee0f643872f6f322533dc737204e9f54051694cf7bdb334 # shrinks to text = [65, 65, 65, 65, 65, 65, 65, 65]
+cc d6dd1cd1e720d0da566d8087eb7e3f9aad58420cafd3d0a488885818851aee5b # shrinks to data = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], junk = []

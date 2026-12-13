@@ -207,12 +207,14 @@ impl Screen {
         if !self.clipboards.write_allowed {
             return;
         }
-        // xterm clears the selection when the data is neither base64 nor
-        // `?`. Here it is ignored: garbage should not be able to empty the
-        // user's clipboard. Valid base64 of nothing still can.
-        let Some(data) = base64::decode(data) else {
+        // xterm decodes whatever base64 characters the data holds and
+        // skips the rest. One case is kept apart: data with no base64
+        // character in it at all would decode to nothing and empty the
+        // user's clipboard, and that takes an empty `Pd`, not garbage.
+        if !data.is_empty() && !base64::has_digits(data) {
             return;
-        };
+        }
+        let data = base64::decode(data);
         for selection in selections {
             self.clipboards.writes[selection as usize] = Some(data.clone());
         }

@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc 2cf603dd2d35d73517f213cf0abcd2901ce7cf3f905d0f6b43b344a312ff3236 # shrinks to data = [], targets = "", bell = false
 cc 16f2938d3e3862399cf261f1d33d5d11bf7d7b2f4bb5d2a1b0a83beb655d46e3 # shrinks to data = []
+cc 706a5c70454c42b4bec4339bb4494839588d9924d91f509e9a6d5373eb83d48f # shrinks to data = []

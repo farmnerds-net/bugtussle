@@ -1,0 +1,14 @@
+size 12x3
+cursor 0,3
+pen default
+region 0-2
+modes default
+tabs 8
+level 3
+replies \e[4;2$y\e[?69;2$y\eP1$r63;1"p\e\\
+--- screen
+|abc         |
+|            |
+|            |
+--- styles
+0: 0-1 bold

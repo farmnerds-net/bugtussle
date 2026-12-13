@@ -80,6 +80,11 @@ fn esctest2_agrees_with_the_lists() {
         .arg("--xterm-margin-opts=7")
         .arg(format!("--logfile={}", log_path.display()))
         .arg(format!("--include={include}"))
+        // The session below allows window operations and gives them a
+        // window, so esctest2 is told to expect them to work. Without this
+        // it expects the tests that need them to fail, and counts a pass
+        // as an error.
+        .args(["--options", "xtermWinopsEnabled"])
         .arg("--no-print-logs")
         .current_dir(Path::new(&suite).join("esctest"));
     // esctest2 sets the terminal to 80 columns by 25 rows before each test.
@@ -88,6 +93,9 @@ fn esctest2_agrees_with_the_lists() {
     // back. The app refuses all of that by default; here the session plays
     // an application that allows it, with a window to operate on.
     session.open_window(ModelWindow::default());
+    // It also writes the clipboard and reads it back (OSC 52). Reading is
+    // off by default too.
+    session.open_clipboards();
     let screen = session.terminal_mut().screen_mut();
     screen.set_title_reports(true);
     // The suite reads the screen through checksum reports, in the form its

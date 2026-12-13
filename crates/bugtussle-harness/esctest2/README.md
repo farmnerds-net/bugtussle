@@ -32,9 +32,11 @@ on the other end (`harness::session`), 80 columns by 25 rows, no window.
 | `--expected-terminal` | `xterm` | The spec's reference |
 | `--xterm-version` | `414` | The xterm whose source the core is checked against |
 | `--xterm-margin-opts` | `7` | xterm's default; esctest2 assumes 0 from patch 413 on |
+| `--options` | `xtermWinopsEnabled` | The session allows window operations (below), and esctest2 has to be told: otherwise it expects the tests that need them to fail |
 | Checksum reports | allowed | esctest2 reads the screen with them; off by default in the core |
 | Checksum form | 23 | What esctest2's README has xterm set to (`checksumExtension: 23`) |
 | Window operations | allowed, with a pretend window | esctest2 resizes, moves and iconifies the window, and resets its size before every test. Off by default in the core. The session keeps a model window (10x20 pixel cells on a 1920x1080 screen) and carries the requests out |
+| Clipboard reads | allowed, with pretend clipboards | esctest2 writes the clipboard with OSC 52 and reads it back. Reading is off by default in the core |
 | Title reports | allowed | esctest2 reads titles back to check the title stack and title modes. Off by default in the core |
 
 ## Working on one group of tests

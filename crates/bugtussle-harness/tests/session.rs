@@ -5,7 +5,7 @@
 
 use std::time::{Duration, Instant};
 
-use bugtussle_core::screen::WindowInfo;
+use bugtussle_core::screen::{Selection, WindowInfo};
 use bugtussle_harness::session::{ModelWindow, Session, SessionError};
 use bugtussle_pty::Command;
 
@@ -246,6 +246,27 @@ fn a_size_asked_for_right_after_a_resize_is_the_new_size() {
 }
 
 #[test]
+fn switching_to_132_columns_resizes_before_the_next_question() {
+    // DECCOLM asks the application for 132 columns. The size asked for in
+    // the same write is answered from after the change, and a full reset
+    // goes back to 80 the same way.
+    let mut session = windowed(
+        "stty raw -echo; printf '\\033[?40h\\033[?3h\\033[18t'; \
+         wide=$(dd bs=1 count=11 2>/dev/null); \
+         printf '\\033c\\033[18t'; \
+         narrow=$(dd bs=1 count=10 2>/dev/null); stty sane; \
+         printf '[%s][%s]\\n' \"$(printf %s \"$wide\" | tr '\\033' E)\" \"$(printf %s \"$narrow\" | tr '\\033' E)\"; read line",
+    );
+    session.wait_for_text("]", PATIENCE).unwrap();
+    assert!(
+        session.shows("[E[8;24;132t][E[8;24;80t]"),
+        "{:?}",
+        session.lines()
+    );
+    assert_eq!(size(&session), (80, 24));
+}
+
+#[test]
 fn parts_of_a_size_can_be_kept_or_taken_from_the_screen() {
     // Rows left out: kept. Columns zero: as many as the screen holds,
     // 1920 pixels of 10-pixel cells.
@@ -326,4 +347,37 @@ fn a_resize_from_the_test_keeps_the_core_informed_too() {
     session.resize(120, 40).unwrap();
     let info = session.terminal().screen().window_info().unwrap();
     assert_eq!(info.text_size, (1200, 800));
+}
+
+// --- The pretend clipboards ---------------------------------------------------------
+
+#[test]
+fn a_program_can_write_the_clipboard_and_read_it_back() {
+    // "aGVsbG8=" is "hello" and "Ynll" is "bye". The program writes one and
+    // reads it back, then the other, and prints both answers with the
+    // escape and bell made visible. Each answer is what was last written.
+    let mut session = sh("stty raw -echo; \
+         printf '\\033]52;c;aGVsbG8=\\007\\033]52;c;?\\007'; \
+         first=$(dd bs=1 count=16 2>/dev/null); \
+         printf '\\033]52;c;Ynll\\007\\033]52;c;?\\007'; \
+         second=$(dd bs=1 count=12 2>/dev/null); stty sane; \
+         printf '\\n[%s][%s]\\n' \"$(printf %s \"$first\" | tr '\\033\\007' 'EB')\" \"$(printf %s \"$second\" | tr '\\033\\007' 'EB')\"; read line");
+    session.open_clipboards();
+    session.wait_for_text("]", PATIENCE).unwrap();
+    assert!(
+        session.shows("[E]52;c;aGVsbG8=B][E]52;c;YnllB]"),
+        "{:?}",
+        session.lines()
+    );
+    assert_eq!(session.clipboard(Selection::Clipboard), Some(&b"bye"[..]));
+    assert_eq!(session.clipboard(Selection::Primary), Some(&b""[..]));
+}
+
+#[test]
+fn without_clipboards_a_read_gets_no_answer() {
+    let mut session =
+        sh("printf '\\033]52;c;aGVsbG8=\\007\\033]52;c;?\\007'; echo asked; read line");
+    session.wait_for_text("asked", PATIENCE).unwrap();
+    assert_eq!(session.clipboard(Selection::Clipboard), None);
+    assert_eq!(session.lines()[0], "asked", "no reply was echoed");
 }

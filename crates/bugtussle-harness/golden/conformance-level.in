@@ -1,0 +1,8 @@
+# DECSCL to level 3 (CSI 63 " p). It is a soft reset: bold and insert mode
+# go, the text and cursor stay. At level 3 mode requests are answered but
+# left and right margins do not exist yet, so ?69 stays off and CSI 2;4 s
+# is "save cursor". DECRQSS reports the level.
+size 12x3
+---
+\e[1m\e[4hab\e[63;1"p
+c\e[4$p\e[?69h\e[2;4s\e[?69$p\eP$q"p\e\\

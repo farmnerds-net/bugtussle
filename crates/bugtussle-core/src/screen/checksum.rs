@@ -136,7 +136,8 @@ impl Screen {
     /// DECRQCRA, `CSI Pid ; Pp ; Pt ; Pl ; Pb ; Pr * y`. The page number
     /// `Pp` is ignored: there is one page.
     pub(super) fn report_checksum(&mut self, params: &Params) {
-        if !self.checksums.allowed {
+        // The report arrived with the VT420.
+        if !self.checksums.allowed || self.level < 4 {
             return;
         }
         let id = params.flat().first().copied().unwrap_or(0);
