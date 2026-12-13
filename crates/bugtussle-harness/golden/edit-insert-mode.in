@@ -1,0 +1,4 @@
+# In insert mode, printing pushes existing text to the right.
+size 8x2
+---
+abcdef\r\e[4hXY\e[4l\r\nab\rZ

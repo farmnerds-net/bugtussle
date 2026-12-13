@@ -1,0 +1,4 @@
+# VS16 widens a text-style character; VS15 narrows an emoji; others are unaffected.
+size 10x3
+---
+\u{263A}|\u{263A}\u{FE0F}|\r\n\u{231A}|\u{231A}\u{FE0E}|\r\na\u{FE0F}|\u{2764}\u{FE0F}|

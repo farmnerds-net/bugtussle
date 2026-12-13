@@ -1,0 +1,22 @@
+size 12x3
+cursor 2,4
+pen underline=curly
+region 0-2
+modes default
+tabs 8
+--- screen
+|abcd        |
+|abc         |
+|abcd        |
+--- styles
+0: 0 fg=1
+0: 1 fg=10
+0: 2 fg=10 bg=4
+0: 3 fg=10 bg=13
+1: 0 fg=200
+1: 1 fg=200 bg=17
+1: 2 fg=42 bg=17
+2: 0 fg=#010203
+2: 1 fg=#010203 bg=#0a141e
+2: 2 fg=#010203 bg=#0a141e underline-colour=#ff0000 underline=curly
+2: 3 underline=curly

@@ -1,0 +1,4 @@
+# Relative and absolute cursor moves clamp at the edges.
+size 10x4
+---
+\e[2;5HA\e[AB\e[2BC\e[3DD\e[99CE\e[99DF\e[99BG\e[99AH\e[3;3fI\e[4dJ\e[8GK\e[EL\e[2FM

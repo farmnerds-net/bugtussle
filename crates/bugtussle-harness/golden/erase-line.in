@@ -1,0 +1,4 @@
+# EL 0, 1 and 2.
+size 8x3
+---
+abcdefgh\r\nabcdefgh\r\nabcdefgh\e[1;4H\e[K\e[2;4H\e[1K\e[3;4H\e[2K

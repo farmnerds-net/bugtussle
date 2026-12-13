@@ -1,0 +1,4 @@
+# DEC Special Graphics draws a box; shift-out selects G1.
+size 10x4
+---
+\e(0lqqqqk\r\nx\e(B hi \e(0x\r\nmqqqqj\e(B\r\n\e)0a\x0eaq\x0fq

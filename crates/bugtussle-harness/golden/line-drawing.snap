@@ -1,0 +1,11 @@
+size 10x4
+cursor 3,4
+pen default
+region 0-3
+modes default
+tabs 8
+--- screen
+|┌────┐    |
+|│ hi │    |
+|└────┘    |
+|a▒─q      |

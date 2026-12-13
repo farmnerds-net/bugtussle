@@ -1,0 +1,4 @@
+# A progress bar redrawn in place with carriage returns and erase-in-line.
+size 20x2
+---
+[#         ] 10%\r[#####     ] 50%\r\e[K[##########] done

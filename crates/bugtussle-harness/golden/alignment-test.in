@@ -1,0 +1,4 @@
+# DECALN fills the screen with E and resets the scroll region.
+size 6x3
+---
+\e[2;3r\e[31mxy\e#8

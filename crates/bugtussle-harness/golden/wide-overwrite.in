@@ -1,0 +1,4 @@
+# Overwriting half of a wide character blanks the other half.
+size 8x3
+---
+日本語\r\n日本語\r\n日本語\e[1;2Hx\e[2;3Hx\e[3;4H字

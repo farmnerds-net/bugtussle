@@ -1,0 +1,4 @@
+# RIS returns everything to the power-on state.
+size 8x3
+---
+abc\r\n\r\n\r\n\r\n\e[1;31m\e[2;3r\e[?6h\e[?7l\e(0\e]2;t\a\e[?25l\ecq

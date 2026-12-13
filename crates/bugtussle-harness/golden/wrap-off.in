@@ -1,0 +1,4 @@
+# With autowrap off, text past the last column overwrites it.
+size 8x3
+---
+\e[?7labcdefghijkl

@@ -1,0 +1,4 @@
+# IL and DL inside a scroll region leave the rows outside it alone.
+size 6x6
+---
+1\r\n2\r\n3\r\n4\r\n5\r\n6\e[2;5r\e[3;3H\e[L\e[5;1H\e[2M

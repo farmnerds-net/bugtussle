@@ -1,0 +1,28 @@
+size 12x3
+cursor 2,4
+pen default
+region 0-2
+modes default
+tabs 8
+--- screen
+|BDIUKRHSO   |
+|DCTAEN      |
+|xyzw        |
+--- styles
+0: 0 bold
+0: 1 dim
+0: 2 italic
+0: 3 underline
+0: 4 blink
+0: 5 inverse
+0: 6 hidden
+0: 7 strikethrough
+0: 8 overline
+1: 0 underline=double
+1: 1 underline=curly
+1: 2 underline=dotted
+1: 3 underline=dashed
+1: 4 underline=double
+2: 0 underline bold italic
+2: 1 underline italic
+2: 2 underline

@@ -1,0 +1,10 @@
+size 7x3
+cursor 2,6
+pen default
+region 0-2
+modes -autowrap
+tabs none
+--- screen
+|abcdef | wrapped
+|日x    |
+|abcdefx|

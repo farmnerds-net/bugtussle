@@ -1,0 +1,5 @@
+# With the setting on, East Asian ambiguous characters are two cells.
+size 8x2
+ambiguous wide
+---
+─°α|

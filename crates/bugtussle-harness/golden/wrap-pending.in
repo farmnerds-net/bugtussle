@@ -1,0 +1,4 @@
+# Filling the last column leaves the cursor on it with a pending wrap.
+size 8x3
+---
+abcdefgh

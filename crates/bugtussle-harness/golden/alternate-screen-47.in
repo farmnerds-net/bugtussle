@@ -1,0 +1,4 @@
+# Mode 47 switches screens without clearing; the alternate keeps its contents.
+size 10x3
+---
+main\e[?47h\e[Hkept\e[?47l\e[?47h\e[2;1Hback

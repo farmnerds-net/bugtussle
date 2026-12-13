@@ -1,0 +1,4 @@
+# ICH, DCH and ECH.
+size 8x3
+---
+abcdefgh\r\nabcdefgh\r\nabcdefgh\e[1;3H\e[2@\e[2;3H\e[2P\e[3;3H\e[2X

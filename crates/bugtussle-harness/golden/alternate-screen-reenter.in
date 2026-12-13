@@ -1,0 +1,4 @@
+# Entering the alternate screen with 1049 finds it cleared, not as it was left.
+size 10x3
+---
+main\e[?1049h\e[Hleft behind\e[?1049l\e[?1049h\e[2;1Hfresh

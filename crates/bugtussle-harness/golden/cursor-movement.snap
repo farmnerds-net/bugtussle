@@ -1,0 +1,11 @@
+size 10x4
+cursor 1,1
+pen default
+region 0-3
+modes default
+tabs 8
+--- screen
+|  H  B    |
+|M   A     |
+|F I D C  E|
+|LG J   K  |

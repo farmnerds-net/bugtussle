@@ -89,6 +89,9 @@ version = "0.0.0"
 [[package]]
 name = "bugtussle-harness"
 version = "0.0.0"
+dependencies = [
+ "bugtussle-core",
+]
 
 [[package]]
 name = "bugtussle-pty"

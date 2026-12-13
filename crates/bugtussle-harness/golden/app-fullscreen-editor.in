@@ -1,0 +1,4 @@
+# A vi-like repaint: clear, tildes, an inverse status line, cursor back at the top.
+size 20x6
+---
+\e[?1049h\e[H\e[2J\e[1;1Hfn main() {}\e[2;1H\e[94m~\e[3;1H~\e[4;1H~\e[m\e[5;1H\e[7m main.rs     1,1 All\e[m\e[6;1H-- INSERT --\e[1;12H

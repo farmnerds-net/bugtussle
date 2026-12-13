@@ -4,6 +4,32 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T1, golden screens)
+
+- **Golden cases are pairs of plain-text files** in
+  `crates/bugtussle-harness/golden/`: `<name>.in` (a screen size and the
+  bytes, in a small escape notation) and `<name>.snap` (everything the screen
+  model knows afterwards). The formats are documented in the README beside
+  them. No snapshot crate is used: the format is ours so that a snapshot
+  reads well in a diff, with one fact per line.
+- **A snapshot records the whole model, not only the text:** cursor and
+  pending wrap, pen, scroll region, modes that differ from power-on, tab
+  stops, title, bell count, scrollback, every run of styled cells and every
+  multi-character cluster as code points. A flag and two unjoined regional
+  indicators look the same on screen; the clusters section tells them apart.
+- **Snapshots are regenerated with `BUGTUSSLE_BLESS=1`** and never by hand.
+  The rule from the spec stands: a snapshot changes only with a written
+  reason in the PR.
+- **Every snapshot in the first corpus was read line by line** against what
+  its sequences should do before it was committed. They are still only as
+  right as that reading and the xterm documentation; esctest2 at T2 is the
+  independent check.
+- **The corpus is tested by planting bugs.** Twelve bugs were planted in the
+  core one at a time. The first 40 cases missed four of them (backspace after
+  a full line, background colour on whole blanked rows, `?1049` clearing on
+  entry, the wrapped mark when a wide character does not fit). Five cases
+  were added and all twelve are now caught. New cases get the same treatment.
+
 ## 2026-12-13 (T1, screen model)
 
 - **New dependency: `unicode-segmentation` 1.14.0, in `bugtussle-core`.** The

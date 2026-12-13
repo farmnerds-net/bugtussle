@@ -1,0 +1,17 @@
+size 20x6
+cursor 3,8
+pen default
+region 0-3
+modes default
+tabs 8,16
+--- scrollback (1)
+|left pane │right    |
+--- screen
+|          │         |
+|          │         |
+|          │         |
+|scrolled            |
+|──────────┴─────────|
+|[0] 0:bash*         |
+--- styles
+5: 0-19 fg=0 bg=2

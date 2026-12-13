@@ -1,0 +1,4 @@
+# Backspace moves left, stops at the first column, and cancels a pending wrap.
+size 8x3
+---
+abcdefgh\bX\r\nab\b\b\b\bY\r\nabc\b\b\e[K

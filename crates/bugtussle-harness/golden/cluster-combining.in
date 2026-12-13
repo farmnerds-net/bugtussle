@@ -1,0 +1,4 @@
+# Combining marks join the character before them, including across a full line.
+size 6x3
+---
+e\u{301}a\u{308}\u{304}x\r\nabcdeo\u{302}\r\n\u{301}z

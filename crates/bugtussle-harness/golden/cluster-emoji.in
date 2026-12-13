@@ -1,0 +1,4 @@
+# Flags, ZWJ sequences and skin tones are one two-cell cluster each.
+size 10x3
+---
+\u{1F1FA}\u{1F1F8}\u{1F1EC}\u{1F1E7}\u{1F1EF}|\r\n\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}|\u{1F44D}\u{1F3FD}|\r\n\u{1F1FA}\e[m\u{1F1F8}|

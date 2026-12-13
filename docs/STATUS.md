@@ -12,7 +12,7 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 | T1 gate item | State |
 | --- | --- |
 | 8-hour fuzz run clean (four 2-hour shards) | Not started |
-| Golden-screen tests pass | Not started |
+| Golden-screen tests pass | Passing: 45 cases |
 | Differential tests pass | Not started |
 | Width tests pass | Passing for single characters; cluster widths come with the screen model |
 | No window code exists | Enforced in CI |
@@ -27,7 +27,7 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 | Screen model: left/right margins (DECSLRM) | Not started |
 | Selection and input encoder | Not started |
 | Scrollback | Bounded and working; compact ring-buffer storage is T5 work |
-| Harness: golden screens | Not started |
+| Harness: golden screens | Done: format, runner, 45 reviewed cases |
 | Harness: differential tests against `alacritty_terminal` | Not started |
 | Fuzz targets (`cargo-fuzz`) and the sharded CI job | Not started |
 | Parser and screen-update micro-benchmarks | Not started |
@@ -49,6 +49,7 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 - T1: escape-sequence parser in `bugtussle-core::parser`.
 - T1: character width table in `bugtussle-core::width`.
 - T1: first slice of the screen model in `bugtussle-core::screen`, and `Terminal` (parser plus screen).
+- T1: golden-screen harness in `bugtussle-harness::golden` with 45 cases.
 
 ## Parked
 

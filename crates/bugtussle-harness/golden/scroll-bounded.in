@@ -1,0 +1,5 @@
+# Scrollback keeps only the configured number of lines.
+size 6x2
+scrollback 2
+---
+1\r\n2\r\n3\r\n4\r\n5\r\n6

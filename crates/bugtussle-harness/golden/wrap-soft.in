@@ -1,0 +1,4 @@
+# Text longer than the line wraps and marks the line as wrapped.
+size 8x3
+---
+abcdefghijkl

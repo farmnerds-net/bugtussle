@@ -1,0 +1,4 @@
+# OSC 0 and 2 set the title, with BEL or ST; controls are stripped; BEL is counted.
+size 8x2
+---
+\e]0;first\a\e]2;caf\u{e9} \u{65e5}\e\\\a\a
