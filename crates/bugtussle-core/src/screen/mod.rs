@@ -941,10 +941,11 @@ impl Screen {
         fresh.ambiguous_wide = self.ambiguous_wide;
         fresh.scrollback_limit = self.scrollback_limit;
         fresh.bell_count = self.bell_count;
-        // Colours a program changed stay changed. xterm's own terminfo entry
-        // follows `ESC c` with OSC 104 to reset the palette, which it would
-        // not need if the reset did it; alacritty_terminal keeps them too.
+        // A reset puts the numbered colours back and leaves the text,
+        // background and cursor colours a program set, as xterm does
+        // (`ResetAnsiColorRequest` in `ReallyReset`, for both resets).
         fresh.palette = std::mem::take(&mut self.palette);
+        fresh.palette.reset_colors();
         // What the application allows is its setting, not the program's,
         // and clipboard work already handed over is still the application's
         // to collect.
@@ -953,6 +954,47 @@ impl Screen {
         // Replies already owed to the program are still owed after a reset.
         fresh.replies = std::mem::take(&mut self.replies);
         *self = fresh;
+    }
+
+    /// DECSTR, the soft reset: the modes and settings a program is most
+    /// likely to have left in a bad way go back to their power-on values.
+    /// The screen's contents, the cursor's position and the choice of
+    /// screen stay. The list is xterm's (`ReallyReset` with `full` false).
+    fn soft_reset(&mut self) {
+        let fresh = Modes::default();
+        self.modes.cursor_visible = fresh.cursor_visible;
+        self.modes.cursor_blink = fresh.cursor_blink;
+        self.cursor_style = 0;
+        self.modes.origin = fresh.origin;
+        self.modes.autowrap = fresh.autowrap;
+        self.modes.insert = fresh.insert;
+        self.modes.application_cursor_keys = fresh.application_cursor_keys;
+        self.modes.application_keypad = fresh.application_keypad;
+        self.modes.left_right_margins = fresh.left_right_margins;
+        self.top = 0;
+        self.bottom = self.rows - 1;
+        self.left = 0;
+        self.right = self.cols - 1;
+        // A wrap pending at a right margin that no longer exists has
+        // nothing to wrap at; one at the last column stands.
+        if self.cursor.col != self.right {
+            self.cursor.pending_wrap = false;
+        }
+        self.pen = Style::default();
+        self.palette.reset_colors();
+        self.charsets = [Charset::Ascii; 2];
+        self.active_charset = 0;
+        self.checksums = self.checksums.after_reset();
+        // xterm saves the cursor as it now stands and then moves the saved
+        // copy home, so a later DECRC lands there with everything reset.
+        self.saved[usize::from(self.alternate_active)] = Some(SavedCursor {
+            cursor: Cursor::default(),
+            pen: self.pen,
+            link: None,
+            origin: self.modes.origin,
+            charsets: self.charsets,
+            active_charset: self.active_charset,
+        });
     }
 
     /// DECALN: fill the screen with `E` to check alignment.
@@ -1444,6 +1486,7 @@ impl Perform for Screen {
             (b"", b't') => self.window_report(params),
             (b"*", b'y') => self.report_checksum(params),
             (b"#", b'y') => self.select_checksum_extension(params),
+            (b"!", b'p') => self.soft_reset(),
             (b"$", b'p') => self.request_mode(params, false),
             (b"?$", b'p') => self.request_mode(params, true),
             (b" ", b'q') => {

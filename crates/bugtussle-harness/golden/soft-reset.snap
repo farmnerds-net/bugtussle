@@ -1,0 +1,14 @@
+size 12x4
+cursor 0,1
+pen default
+region 0-3
+modes +mouse-normal
+tabs 8
+title "kept"
+--- screen
+|y           |
+|  ▒␉x       |
+|            |
+|            |
+--- styles
+1: 2-3 fg=1 bold

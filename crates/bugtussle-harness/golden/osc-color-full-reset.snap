@@ -4,8 +4,8 @@ pen default
 region 0-1
 modes default
 tabs 8
-colors 1=#0000ff bg=#101010
-replies \e]4;1;rgb:0000/0000/ffff\x07
+colors bg=#101010
+replies \e]4;1;rgb:cccc/2424/1d1d\x07
 --- screen
 |            |
 |            |
