@@ -9,6 +9,9 @@
 //! - [`workload`]: benchmark workloads, shared by the instruction-count and
 //!   wall-clock benchmark runners.
 //!
+//! - [`esctest2`]: the bookkeeping around the esctest2 conformance suite:
+//!   reading its log and holding the results against the checked-in lists.
+//!
 //! - [`session`]: a real program on a real pseudo-terminal, shown on the
 //!   core with no window. The driver behind the real-app scripts and the
 //!   conformance suites.
@@ -16,6 +19,7 @@
 //! The differential tests against `alacritty_terminal` live in
 //! `tests/differential.rs`. Recorded-session replay arrives later in T2.
 
+pub mod esctest2;
 pub mod golden;
 pub mod session;
 pub mod workload;

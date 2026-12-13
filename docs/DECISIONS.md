@@ -4,6 +4,37 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T2, esctest2 in the harness)
+
+- **esctest2 runs in CI on every pull request**, in the Linux test job, at
+  commit `82893b9` (pinned in `crates/bugtussle-harness/esctest2/COMMIT`).
+  It is GPL-2.0: fetched and run as a program, nothing copied.
+- **It is run as xterm 414 with xterm's defaults**: `--xterm-version=414
+  --xterm-margin-opts=7`. esctest2 assumes margin options 0 from patch 413
+  on, but xterm's source still defaults to 7 (`DEF_MARGIN_OPTS`), and 7 is
+  the behaviour the T1 margin work followed.
+- **A failing list that may only shrink.** `esctest2/failing.txt` names the
+  tests that fail today (281 of 640). A new failure fails CI; a listed test
+  that passes fails CI until it is taken off; the only automatic change is
+  removal. This is the same rule as "never weaken a test", applied to a
+  suite that starts out mostly red: the list is the debt, in the open, and
+  the T2 gate needs it empty.
+- **Skips are a separate list with a reason on every line**
+  (`esctest2/skipped.txt`), for things BugTussle will not do. It is empty.
+  Whether a feature outside the spec's "v1 must" rows gets implemented or
+  skipped is decided feature by feature as the failing list is worked;
+  the default is to implement what xterm does when it is cheap and safe.
+- **A log that did not finish is an error.** The runner refuses a log with
+  no closing summary, a test with no verdict, or a summary that disagrees
+  with the verdicts, so a crashed run cannot pass as one with fewer
+  failures.
+- **Open: esctest2 on Windows.** The suite needs a Unix terminal, and on
+  Windows its output would pass through ConPTY, which interprets sequences
+  itself. The plan is record on Linux, replay into the core on Windows,
+  require identical replies and screens. Recorded as an assumption for
+  J.D.: the spec says "esctest2 passes on Linux and Windows, headless"
+  without saying how.
+
 ## 2026-12-13 (T2, checksum reports)
 
 - **DECRQCRA is implemented and off by default.** The checksum of a
