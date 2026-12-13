@@ -13,7 +13,8 @@ use std::fmt::Write as _;
 
 use bugtussle_core::Terminal;
 use bugtussle_core::screen::{
-    CellKind, Color, Hyperlink, Modes, Rgb, Row, Screen, Selection, Style, Underline, WindowInfo,
+    CellKind, Color, Hyperlink, Modes, Protection, Rgb, Row, Screen, Selection, Style, Underline,
+    WindowInfo,
 };
 
 /// One golden case: a screen and the bytes to feed it.
@@ -316,6 +317,7 @@ fn describe_style(style: &Style) -> String {
         (style.hidden, "hidden"),
         (style.strikethrough, "strikethrough"),
         (style.overline, "overline"),
+        (style.protected, "protected"),
     ];
     parts.extend(
         flags
@@ -631,6 +633,11 @@ pub fn snapshot(term: &Terminal) -> String {
     }
     if screen.conformance_level() != 5 {
         let _ = writeln!(out, "level {}", screen.conformance_level());
+    }
+    match screen.protection() {
+        Protection::Off => {}
+        Protection::Dec => out.push_str("protection dec\n"),
+        Protection::Iso => out.push_str("protection iso\n"),
     }
     if screen.title_modes() != 0 {
         let _ = writeln!(out, "title-modes {}", screen.title_modes());

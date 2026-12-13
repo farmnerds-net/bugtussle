@@ -1,0 +1,8 @@
+# DEC protection (DECSCA): the "c" of each line is protected. The
+# selective erase of the display (CSI ? 2 J) leaves the three, the
+# ordinary erase of the second line (CSI 2 K) takes its "h" all the same,
+# and SGR 0 in the first line does not end the protection of "c".
+size 8x4
+---
+ab\e[1"q\e[1m\e[mc\e[0"qde\r\nfg\e[1"qh\e[0"qij\r\nkl\e[1"qm\e[0"qno
+\e[?2J\e[2;1H\e[2K

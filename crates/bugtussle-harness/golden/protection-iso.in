@@ -1,0 +1,7 @@
+# ISO protection (SPA, ESC V, to EPA, ESC W): the "c" of each line is
+# protected, and the ordinary erases leave it: ED 0 from the "g", then ECH
+# over the whole first line.
+size 8x4
+---
+ab\eVc\eWde\r\nfg\eVh\eWij\r\nkl\eVm\eWno
+\e[2;2H\e[J\e[1;1H\e[8X

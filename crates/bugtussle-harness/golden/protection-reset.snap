@@ -1,0 +1,10 @@
+size 8x2
+cursor 0,5
+pen default
+region 0-1
+modes default
+tabs none
+replies \eP1$r1"q\e\\\eP1$r0"q\e\\
+--- screen
+|    x   |
+|        |

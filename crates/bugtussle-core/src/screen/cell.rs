@@ -35,7 +35,8 @@ pub enum Underline {
     Dashed,
 }
 
-/// Everything SGR can set: how a cell's text is drawn.
+/// Everything SGR can set, how a cell's text is drawn, and one thing SGR
+/// does not touch: whether the character is protected from erasing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Style {
     /// Text colour.
@@ -62,6 +63,11 @@ pub struct Style {
     pub strikethrough: bool,
     /// A line above the text.
     pub overline: bool,
+    /// Protected: set with DECSCA or SPA, not with SGR, and kept by SGR 0.
+    /// Erases that respect protection leave the cell as it is. It lives
+    /// here because it travels exactly as the rendition does: from the pen
+    /// into each cell written, and into what DECSC saves.
+    pub protected: bool,
 }
 
 /// Which part of a character a cell holds.

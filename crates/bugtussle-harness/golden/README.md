@@ -59,6 +59,7 @@ icon "i"                    only when an icon name is set and differs from the t
 cwd host="box" path="/home" only when the shell has reported its directory
 bells 1                     only when the bell has rung
 level 3                     only when DECSCL set a conformance level other than 5
+protection dec              only when characters have been protected: "dec" (DECSCA) or "iso" (SPA)
 title-modes 1               only when XTSMTITLE set a mode: 1 set in hex, 2 report in hex
 window-requests Iconify     only when window operations wait for the application
 checksum-extension 5        only when XTCHECKSUM selected a form other than DEC's
