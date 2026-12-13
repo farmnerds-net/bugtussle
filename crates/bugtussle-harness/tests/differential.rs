@@ -1,5 +1,7 @@
 //! Differential tests: the same bytes fed to BugTussle's core and to
-//! `alacritty_terminal`, with the visible text and cursor compared.
+//! `alacritty_terminal`, with everything both keep compared: the visible
+//! text, the cursor, each cell's colours and attributes, hyperlinks, and the
+//! lines that have scrolled into the history.
 //!
 //! Neither terminal is the reference (xterm is), so a disagreement is a
 //! question, not a verdict. Each one is triaged as `theirs` (Alacritty
@@ -21,8 +23,9 @@ use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::test::TermSize;
 use alacritty_terminal::term::{Config, TermMode};
-use alacritty_terminal::vte::ansi::Processor;
+use alacritty_terminal::vte::ansi::{Color as TheirColor, NamedColor, Processor};
 use bugtussle_core::Terminal;
+use bugtussle_core::screen::{CellKind, Color, Row, Underline};
 use bugtussle_harness::golden::{Case, Step};
 
 /// What both terminals can be asked for and compared on.
@@ -34,6 +37,160 @@ struct View {
     cursor: (usize, usize),
     /// Whether the alternate screen is showing.
     alternate: bool,
+    /// For each visible row, the style of each cell as text, empty for the
+    /// default style and `None` where there is nothing to compare (the
+    /// right half of a wide character). Blink and overline are left out,
+    /// because Alacritty does not keep them.
+    styles: Vec<Vec<Option<String>>>,
+    /// For each visible row, the address of the hyperlink each cell is in,
+    /// in the same form.
+    links: Vec<Vec<Option<String>>>,
+    /// The lines that have scrolled off the top, oldest first, as text.
+    history: Vec<String>,
+    /// Cells left empty because a wide character did not fit in the last
+    /// column, as (row, column). Only Alacritty marks them.
+    skipped: Vec<(usize, usize)>,
+}
+
+/// Line the two views up on what can be compared.
+///
+/// When a wide character does not fit in the last column, the two terminals
+/// style the cell it leaves empty differently (rule G14 in the triage
+/// list). Where Alacritty still marks such a cell, its style and its
+/// hyperlink are left out on both sides.
+fn aligned(mut ours: View, mut theirs: View) -> (View, View) {
+    for (row, col) in std::mem::take(&mut theirs.skipped) {
+        for view in [&mut ours, &mut theirs] {
+            for cells in [&mut view.styles, &mut view.links] {
+                if let Some(cell) = cells.get_mut(row).and_then(|r| r.get_mut(col)) {
+                    *cell = None;
+                }
+            }
+        }
+    }
+    (ours, theirs)
+}
+
+/// Describe a row as runs of equal, non-empty keys: `0-3:bold 7:fg=1`.
+/// `None` is a column with nothing to compare (the right half of a wide
+/// character); it neither starts nor breaks a run.
+fn runs(keys: &[Option<String>]) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut open: Option<(usize, usize, &str)> = None;
+    for (col, key) in keys.iter().enumerate() {
+        let Some(key) = key else { continue };
+        match &mut open {
+            Some((_, end, current)) if *current == key.as_str() => *end = col,
+            _ => {
+                if let Some((start, end, current)) = open.take() {
+                    out.push(run(start, end, current));
+                }
+                if !key.is_empty() {
+                    open = Some((col, col, key));
+                }
+            }
+        }
+    }
+    if let Some((start, end, current)) = open {
+        out.push(run(start, end, current));
+    }
+    out.join(" ")
+}
+
+fn run(start: usize, end: usize, key: &str) -> String {
+    if start == end {
+        format!("{start}:{key}")
+    } else {
+        format!("{start}-{end}:{key}")
+    }
+}
+
+fn our_color(color: Color) -> Option<String> {
+    match color {
+        Color::Default => None,
+        Color::Indexed(index) => Some(index.to_string()),
+        Color::Rgb(r, g, b) => Some(format!("#{r:02x}{g:02x}{b:02x}")),
+    }
+}
+
+fn their_color(color: TheirColor) -> Option<String> {
+    match color {
+        TheirColor::Named(NamedColor::Foreground | NamedColor::Background) => None,
+        TheirColor::Named(name) if (name as usize) < 16 => Some((name as usize).to_string()),
+        TheirColor::Named(name) => Some(format!("{name:?}")),
+        TheirColor::Indexed(index) => Some(index.to_string()),
+        TheirColor::Spec(rgb) => Some(format!("#{:02x}{:02x}{:02x}", rgb.r, rgb.g, rgb.b)),
+    }
+}
+
+/// One cell's style as text, in a fixed order so two cells in the same
+/// style give the same text. Empty for the default style.
+#[allow(clippy::too_many_arguments)]
+fn style_key(
+    fg: Option<String>,
+    bg: Option<String>,
+    underline: &str,
+    underline_color: Option<String>,
+    flags: [(bool, &str); 6],
+) -> String {
+    let mut parts = Vec::new();
+    if let Some(fg) = fg {
+        parts.push(format!("fg={fg}"));
+    }
+    if let Some(bg) = bg {
+        parts.push(format!("bg={bg}"));
+    }
+    if !underline.is_empty() {
+        parts.push(format!("underline={underline}"));
+    }
+    if let Some(color) = underline_color {
+        parts.push(format!("underline-color={color}"));
+    }
+    for (set, name) in flags {
+        if set {
+            parts.push(name.to_owned());
+        }
+    }
+    parts.join(",")
+}
+
+fn our_styles(row: &Row) -> (Vec<Option<String>>, Vec<Option<String>>) {
+    let mut styles = Vec::new();
+    let mut links = Vec::new();
+    for cell in row.cells() {
+        if cell.kind == CellKind::WideSpacer {
+            styles.push(None);
+            links.push(None);
+            continue;
+        }
+        let style = cell.style;
+        let underline = match style.underline {
+            Underline::None => "",
+            Underline::Single => "single",
+            Underline::Double => "double",
+            Underline::Curly => "curly",
+            Underline::Dotted => "dotted",
+            Underline::Dashed => "dashed",
+        };
+        styles.push(Some(style_key(
+            our_color(style.fg),
+            our_color(style.bg),
+            underline,
+            our_color(style.underline_color),
+            [
+                (style.bold, "bold"),
+                (style.dim, "dim"),
+                (style.italic, "italic"),
+                (style.inverse, "inverse"),
+                (style.hidden, "hidden"),
+                (style.strikethrough, "strike"),
+            ],
+        )));
+        links.push(Some(
+            cell.link().map(|l| l.uri().to_owned()).unwrap_or_default(),
+        ));
+    }
+    (styles, links)
 }
 
 fn ours(cols: usize, rows: usize, steps: &[Step]) -> View {
@@ -45,10 +202,28 @@ fn ours(cols: usize, rows: usize, steps: &[Step]) -> View {
         }
     }
     let screen = term.screen();
+    let (styles, links) = (0..screen.rows())
+        .filter_map(|row| screen.row(row))
+        .map(our_styles)
+        .unzip();
     View {
         lines: screen.lines(),
         cursor: (screen.cursor().row, screen.cursor().col),
         alternate: screen.is_alternate(),
+        styles,
+        links,
+        // While the alternate screen is showing, Alacritty only exposes that
+        // screen's grid, which has no history. The primary screen's history
+        // can be compared once the program is back on it.
+        history: if screen.is_alternate() {
+            Vec::new()
+        } else {
+            screen
+                .scrollback()
+                .map(|row| row.text().trim_end().to_owned())
+                .collect()
+        },
+        skipped: Vec::new(),
     }
 }
 
@@ -71,15 +246,57 @@ fn theirs(cols: usize, rows: usize, steps: &[Step]) -> View {
         }
     }
     let grid = term.grid();
-    let mut lines = Vec::new();
-    for row in 0..grid.screen_lines() {
+    let mut skipped = Vec::new();
+    let mut read = |line: i32| {
         let mut text = String::new();
+        let mut styles = Vec::new();
+        let mut links = Vec::new();
         for col in 0..grid.columns() {
-            let cell = &grid[Line(row as i32)][Column(col)];
-            if cell
-                .flags
-                .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
-            {
+            let cell = &grid[Line(line)][Column(col)];
+            if cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
+                styles.push(None);
+                links.push(None);
+                continue;
+            }
+            let flags = cell.flags;
+            let underline = if flags.contains(Flags::UNDERLINE) {
+                "single"
+            } else if flags.contains(Flags::DOUBLE_UNDERLINE) {
+                "double"
+            } else if flags.contains(Flags::UNDERCURL) {
+                "curly"
+            } else if flags.contains(Flags::DOTTED_UNDERLINE) {
+                "dotted"
+            } else if flags.contains(Flags::DASHED_UNDERLINE) {
+                "dashed"
+            } else {
+                ""
+            };
+            styles.push(Some(style_key(
+                their_color(cell.fg),
+                their_color(cell.bg),
+                underline,
+                cell.underline_color().and_then(their_color),
+                [
+                    (flags.contains(Flags::BOLD), "bold"),
+                    (flags.contains(Flags::DIM), "dim"),
+                    (flags.contains(Flags::ITALIC), "italic"),
+                    (flags.contains(Flags::INVERSE), "inverse"),
+                    (flags.contains(Flags::HIDDEN), "hidden"),
+                    (flags.contains(Flags::STRIKEOUT), "strike"),
+                ],
+            )));
+            links.push(Some(
+                cell.hyperlink()
+                    .map(|l| l.uri().to_owned())
+                    .unwrap_or_default(),
+            ));
+            // The cell left empty at the end of a line because a wide
+            // character did not fit has no text of its own.
+            if flags.contains(Flags::LEADING_WIDE_CHAR_SPACER) {
+                if let Ok(row) = usize::try_from(line) {
+                    skipped.push((row, col));
+                }
                 continue;
             }
             // Alacritty stores the tab character in the cell a tab started
@@ -88,13 +305,28 @@ fn theirs(cols: usize, rows: usize, steps: &[Step]) -> View {
             text.extend(cell.zerowidth().unwrap_or_default());
         }
         text.truncate(text.trim_end_matches(' ').len());
+        (text, styles, links)
+    };
+    let (mut lines, mut styles, mut links) = (Vec::new(), Vec::new(), Vec::new());
+    for row in 0..grid.screen_lines() {
+        let (text, style, link) = read(row as i32);
         lines.push(text);
+        styles.push(style);
+        links.push(link);
     }
+    let history = (1..=grid.history_size())
+        .rev()
+        .map(|back| read(-(back as i32)).0)
+        .collect();
     let point = grid.cursor.point;
     View {
         lines,
         cursor: (usize::try_from(point.line.0).unwrap_or(0), point.column.0),
         alternate: term.mode().contains(TermMode::ALT_SCREEN),
+        styles,
+        links,
+        history,
+        skipped,
     }
 }
 
@@ -134,6 +366,38 @@ fn describe(ours: &View, theirs: &View) -> String {
         if a != b {
             out.push_str(&format!(
                 "    row {row}: ours {a:?}\n           theirs {b:?}\n"
+            ));
+        }
+    }
+    for (what, a, b) in [
+        ("styles of row", &ours.styles, &theirs.styles),
+        ("links of row", &ours.links, &theirs.links),
+    ] {
+        for (row, (a, b)) in a.iter().zip(b).enumerate() {
+            if a != b {
+                out.push_str(&format!(
+                    "    {what} {row}: ours {:?}\n           theirs {:?}\n",
+                    runs(a),
+                    runs(b)
+                ));
+            }
+        }
+    }
+    if ours.history != theirs.history {
+        out.push_str(&format!(
+            "    history: ours {} lines, theirs {}\n",
+            ours.history.len(),
+            theirs.history.len()
+        ));
+        let different = ours
+            .history
+            .iter()
+            .zip(&theirs.history)
+            .enumerate()
+            .find(|(_, (a, b))| a != b);
+        if let Some((index, (a, b))) = different {
+            out.push_str(&format!(
+                "    history line {index}: ours {a:?}\n           theirs {b:?}\n"
             ));
         }
     }
@@ -237,8 +501,10 @@ fn golden_corpus_agrees_or_is_triaged() {
             continue;
         }
         compared += 1;
-        let a = ours(case.cols, case.rows, &case.steps);
-        let b = theirs(case.cols, case.rows, &case.steps);
+        let (a, b) = aligned(
+            ours(case.cols, case.rows, &case.steps),
+            theirs(case.cols, case.rows, &case.steps),
+        );
         match (a == b, triage.get(name)) {
             (true, None) | (false, Some(_)) => {}
             (true, Some(_)) => problems.push(format!(
@@ -264,7 +530,7 @@ fn golden_corpus_agrees_or_is_triaged() {
 }
 
 mod generated {
-    use super::{Step, describe, ours, theirs};
+    use super::{Step, aligned, describe, ours, theirs};
     use bugtussle_core::Terminal;
     use proptest::prelude::*;
 
@@ -361,6 +627,22 @@ mod generated {
             12 => text,
             4 => control,
             8 => csi,
+            6 => fixed(
+                Kind::Other,
+                &[
+                    "\x1b[m", "\x1b[1m", "\x1b[2m", "\x1b[3m", "\x1b[4m", "\x1b[7m", "\x1b[8m",
+                    "\x1b[9m", "\x1b[22m", "\x1b[23m", "\x1b[24m", "\x1b[27m", "\x1b[28m",
+                    "\x1b[29m", "\x1b[31m", "\x1b[42m", "\x1b[39m", "\x1b[49m", "\x1b[93m",
+                    "\x1b[104m", "\x1b[38;5;200m", "\x1b[48;5;17m", "\x1b[38;2;1;2;3m",
+                    "\x1b[48;2;4;5;6m", "\x1b[4:0m", "\x1b[4:2m", "\x1b[4:3m", "\x1b[4:4m",
+                    "\x1b[4:5m", "\x1b[58;5;9m", "\x1b[58;2;7;8;9m", "\x1b[59m", "\x1b[1;3;31m",
+                    "\x1b[38:5:100m", "\x1b[38:2::10:20:30m", "\x1b[38:2:10:20:30m",
+                ],
+            ),
+            2 => fixed(
+                Kind::Other,
+                &["\x1b]8;;http://x\x07", "\x1b]8;id=a;http://y\x1b\\", "\x1b]8;;\x07"],
+            ),
             2 => fixed(Kind::Edit, &["\x1b[J", "\x1b[0J", "\x1b[2J"]),
             1 => fixed(Kind::Region, &["\x1b[2;4r"]),
             1 => fixed(Kind::Origin, &["\x1b[?6h", "\x1b[?6l"]),
@@ -414,6 +696,10 @@ mod generated {
                 // G2: a scroll region that would be one line tall once its
                 // bottom is clamped to the screen.
                 Kind::Region if rows < 3 => continue,
+                // G13: DL on the first row of the primary screen.
+                Kind::Lines if screen.cursor().row == 0 && !alternate && bytes.ends_with(b"M") => {
+                    continue;
+                }
                 // G3: IL and DL return the cursor to the first column.
                 Kind::Lines => bytes.push(b'\r'),
                 // G4: DCH asked to delete more than the rest of the line.
@@ -438,13 +724,32 @@ mod generated {
         #![proptest_config(ProptestConfig::with_cases(3000))]
 
         /// Streams of sequences both terminals implement produce the same
-        /// text and cursor. Any disagreement is new and needs a verdict.
+        /// text, cursor, cell styles and history. Any disagreement is new
+        /// and needs a verdict.
         #[test]
         fn generated_streams_agree(cols in 2usize..20, rows in 1usize..8, pieces in pieces()) {
             let bytes = stream(cols, rows, &pieces);
             let steps = [Step::Output(bytes.clone())];
-            let a = ours(cols, rows, &steps);
-            let b = theirs(cols, rows, &steps);
+            let (mut a, mut b) = aligned(ours(cols, rows, &steps), theirs(cols, rows, &steps));
+            // G12: erase display 2 moves the screen into the history in
+            // Alacritty. The histories of a stream that sends it are not
+            // compared.
+            if bytes.windows(4).any(|window| window == b"\x1b[2J") {
+                a.history.clear();
+                b.history.clear();
+            }
+            // G14: the style and hyperlink of the cell left empty when a
+            // wide character does not fit in the last column. Alacritty's
+            // mark on that cell is removed again when the character is
+            // overwritten, so the cell cannot always be told apart: in a
+            // stream that prints wide characters, styles and hyperlinks are
+            // not compared at all.
+            if pieces.iter().any(|piece| piece.bytes == "日".as_bytes()) {
+                for view in [&mut a, &mut b] {
+                    view.styles.clear();
+                    view.links.clear();
+                }
+            }
             prop_assert!(
                 a == b,
                 "{}x{} {}\n{}",
@@ -466,8 +771,7 @@ fn probe() {
         let (cols, rows) = size.split_once('x').expect("COLSxROWS");
         let (cols, rows) = (cols.parse().unwrap(), rows.parse().unwrap());
         let steps = bugtussle_harness::golden::parse_steps(input).expect("valid input");
-        let a = ours(cols, rows, &steps);
-        let b = theirs(cols, rows, &steps);
+        let (a, b) = aligned(ours(cols, rows, &steps), theirs(cols, rows, &steps));
         println!("{size} {input}\n  ours   {a:?}\n  theirs {b:?}");
     }
 }

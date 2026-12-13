@@ -4,6 +4,47 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T1, differential tests: styles, hyperlinks, history)
+
+- **The differential tests now compare everything both terminals keep**:
+  each cell's colours and attributes, the hyperlink each cell is in, and
+  the text of the lines scrolled into the history, as well as the screen
+  text and cursor compared before. Blink and overline are left out, because
+  `alacritty_terminal` does not keep them. History is compared only while
+  the primary screen is showing, because Alacritty exposes only the showing
+  screen's grid.
+- **The generator now sends colours, attributes and hyperlinks**: SGR in
+  both the semicolon and colon forms, 256-colour and 24-bit colours,
+  underline styles and colours, the resets (22 to 29, 39, 49, 59), and
+  OSC 8 links with and without an id.
+- **Result: no bug of ours.** On the 71 comparable golden cases and 100,000
+  streams from the widened generator (220,000 counting the runs before it
+  was widened), styles, hyperlinks and history agree except for four
+  differences, each triaged with its reason in
+  `crates/bugtussle-harness/differential/triage.txt`:
+  - Alacritty moves the screen into the history on erase display 2; xterm
+    erases in place (G12, and the `app-split-panes` case).
+  - Alacritty moves a line deleted at the top row into the history; in
+    xterm a deleted line is gone (G13).
+  - Alacritty treats SGR 21 as "not bold"; xterm and ECMA-48 have it as
+    double underline (`sgr-attributes`).
+  - The cell left empty when a wide character wraps: ours is erased like any
+    erased cell, Alacritty's takes the whole current style and link (G14).
+    This one is our choice rather than a known difference from xterm, and
+    is marked to confirm at T2.
+  The fifth entry, `osc-link-refused`, is the decision already recorded
+  under hyperlinks: addresses must be printable ASCII.
+- **A triaged golden case hides any further difference in that case.** That
+  is how two planted bugs (SGR 22 and SGR 27 not resetting) first got past
+  the comparison: the only golden case using them was already triaged for
+  SGR 21. Widening the generator closed that gap; the lesson is that the
+  generated streams, not the golden corpus, are where the differential
+  comparison has its reach.
+- **Checked by planting bugs in the core**: 13 planted (attributes ignored
+  or not reset, erased cells keeping or losing style, history kept wrongly
+  or not at all, links not applied, not saved, or closed by SGR 0), 13
+  caught by the differential tests alone.
+
 ## 2026-12-13 (T1, left and right margins)
 
 - **DECLRMM (`?69`) and DECSLRM (`CSI Pl ; Pr s`) behave as xterm's do.** The
