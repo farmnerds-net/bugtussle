@@ -1,0 +1,15 @@
+size 16x2
+cursor 1,8
+pen default
+region 0-1
+modes default
+tabs 8
+--- screen
+|one two y       |
+|red blue        |
+--- links
+0: 0-2 #1 id=k http://x
+0: 4-6 #1 id=k http://x
+0: 8 #2 id=k http://y
+1: 0-2 #3 http://x
+1: 4-7 #4 http://x

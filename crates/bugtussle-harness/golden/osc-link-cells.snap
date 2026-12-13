@@ -1,0 +1,17 @@
+size 6x3
+cursor 2,1
+pen default
+region 0-2
+modes default
+tabs none
+--- scrollback (2)
+|日  ab| wrapped
+| cd   |
+--- screen
+|123456| wrapped
+|78wrap| wrapped
+|!     |
+--- links
+sb0: 0-1 #1 http://x
+sb0: 4-5 #1 http://x
+1: 2-5 #2 http://w

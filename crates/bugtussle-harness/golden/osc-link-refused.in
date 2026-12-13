@@ -1,0 +1,4 @@
+# An address that is not printable ASCII is not a link and closes the one that was open; a sequence without both separators is ignored and leaves it open.
+size 12x2
+---
+\e]8;;http://x\aa\e]8;junk\ab\e]8;;http://\u{e4}\ac\r\n\e]8;;http://x\ad\e]8\ae

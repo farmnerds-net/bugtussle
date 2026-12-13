@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc b03666ee80f3e495d6145d46d45919bd10f5fe798994aab5bbc183672de61beb # shrinks to cols = 1, rows = 1, bytes = [240, 159, 135, 186, 240, 159, 135, 186], size = 1
 cc f5fc1b8b1a70a940cece01154754e9132a5ee30ef9e8aae6f7355415d7d96bec # shrinks to cols = 1, rows = 1, limit = 0, bytes = [226, 152, 186, 239, 184, 143]
+cc 8cab2e7303d7fba7510df513e124c90303a8f93df30c95a07268bebe0f54b49b # shrinks to text = ['日', '日', '日', 'a', 'a', 'a', '日'], edits = [(Delete(5), 5)]

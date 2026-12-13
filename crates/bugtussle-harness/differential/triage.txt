@@ -37,6 +37,7 @@ erase-display | theirs | ED 1 erases from the top of the screen through the curs
 tabs | theirs | CBT with no tab stop to the left moves to the first column (esctest2: CBT_StopsAtLeftEdge). Alacritty's move_backward_tabs leaves the cursor where it is when it finds no stop (source).
 
 wide-edit | deliberate | BugTussle never leaves half of a wide character: deleting, inserting or erasing through one blanks the other half (docs/DECISIONS.md, screen model). Alacritty keeps the surviving half. What xterm does here is to be confirmed at T2.
+wide-delete-both-halves | deliberate | The same rule as `wide-edit`: a wide character that loses a half is removed. Here a delete takes the right half of one character and the left half of the next. Alacritty shifts the two leftover halves together and shows them as the first character. What xterm does here is to be confirmed at T2.
 
 # --- Generated streams ----------------------------------------------------
 #

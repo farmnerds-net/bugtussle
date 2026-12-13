@@ -3,8 +3,11 @@
 //! An OSC string is a number, then `;`, then text whose meaning depends on
 //! the number. The reference is xterm's "Operating System Commands" list.
 
+use std::sync::Arc;
+
+use super::cell::{Hyperlink, LinkId};
 use super::palette::{Dynamic, Rgb};
-use super::{MAX_TITLE_BYTES, Screen};
+use super::{MAX_LINK_ID_BYTES, MAX_LINK_URI_BYTES, MAX_TITLE_BYTES, Screen};
 
 /// The first dynamic colour's OSC number, and the last one xterm defines.
 /// BugTussle has colours for 10, 11 and 12; the rest are accepted and
@@ -24,6 +27,21 @@ fn number(text: &[u8]) -> Option<u32> {
     )
 }
 
+/// The text of a hyperlink's address or id, if it is one this terminal
+/// keeps: not empty, not longer than `max` bytes, and printable ASCII only.
+/// The description requires bytes 32 to 126 and calls anything else
+/// undefined; refusing it keeps control characters and look-alike Unicode
+/// out of what will be shown to the user as the link's target.
+fn link_text(bytes: &[u8], max: usize) -> Option<&str> {
+    if bytes.is_empty()
+        || bytes.len() > max
+        || !bytes.iter().all(|byte| (0x20..0x7F).contains(byte))
+    {
+        return None;
+    }
+    std::str::from_utf8(bytes).ok()
+}
+
 impl Screen {
     /// Act on one OSC string. `bell_terminated` says which of the two
     /// terminators ended it; a reply ends the same way as the question, as
@@ -40,6 +58,7 @@ impl Screen {
         match command {
             0 | 2 => self.set_title(rest),
             4 => self.osc_colors(rest, terminator),
+            8 => self.osc_hyperlink(rest),
             DYNAMIC_FIRST..=DYNAMIC_LAST => self.osc_dynamic_colors(command, rest, terminator),
             104 => self.osc_reset_colors(rest),
             110..=119 => {
@@ -62,6 +81,42 @@ impl Screen {
         }
         title.truncate(end);
         self.title = title;
+    }
+
+    /// OSC 8: `params ; address` opens a hyperlink for the text that follows,
+    /// and an empty address closes it. The description is "Hyperlinks in
+    /// terminal emulators" (Egmont Koblinger), which every terminal with the
+    /// feature follows.
+    fn osc_hyperlink(&mut self, text: &[u8]) {
+        // Without the second separator this is not a hyperlink command.
+        let Some(split) = text.iter().position(|&byte| byte == b';') else {
+            return;
+        };
+        let (params, uri) = (&text[..split], &text[split + 1..]);
+        // An empty address closes the link. So does one this terminal will
+        // not keep: the text after it must not look like part of whatever
+        // link was open before.
+        let Some(uri) = link_text(uri, MAX_LINK_URI_BYTES) else {
+            self.link = None;
+            return;
+        };
+        // Parameters are `key=value` pairs separated by colons; `id` is the
+        // only key defined.
+        let id = params
+            .split(|&byte| byte == b':')
+            .find_map(|pair| pair.strip_prefix(b"id="))
+            .and_then(|id| link_text(id, MAX_LINK_ID_BYTES));
+        let id = match id {
+            Some(id) => LinkId::Given(id.into()),
+            None => {
+                self.link_runs += 1;
+                LinkId::Run(self.link_runs)
+            }
+        };
+        self.link = Some(Arc::new(Hyperlink {
+            id,
+            uri: uri.into(),
+        }));
     }
 
     /// OSC 4: `index ; colour` pairs. A colour of `?` asks what the entry

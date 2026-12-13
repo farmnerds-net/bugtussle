@@ -1,0 +1,4 @@
+# OSC 8 opens a hyperlink for the text that follows and an empty address closes it; a link can follow another without a close, and the address keeps its semicolons.
+size 16x2
+---
+a\e]8;;http://x\e\\bc\e]8;;https://y/a;b?c=d:e\adef\e]8;;\ag\r\n\e]8;id=k;http://z\aopen

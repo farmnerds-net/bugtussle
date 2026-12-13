@@ -1,0 +1,14 @@
+size 16x2
+cursor 1,4
+pen default
+region 0-1
+modes default
+tabs 8
+link id=k http://z
+--- screen
+|abcdefg         |
+|open            |
+--- links
+0: 1-2 #1 http://x
+0: 3-5 #2 https://y/a;b?c=d:e
+1: 0-3 #3 id=k http://z

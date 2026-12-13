@@ -493,6 +493,18 @@ fn editing_through_a_wide_character_never_leaves_half_of_one() {
 }
 
 #[test]
+fn deleting_from_inside_one_wide_character_to_inside_the_next_leaves_neither() {
+    // The delete takes the right half of the first character and the left
+    // half of the second. The two halves left over end up side by side, and
+    // must not be mistaken for one whole character.
+    let t = term(8, 1, "a日本b\x1b[1;3H\x1b[2P");
+    assert_eq!(lines(&t), ["a  b"]);
+    assert_eq!(t.screen().check_invariants(), Ok(()));
+    // The same with more between them.
+    assert_eq!(lines(&term(10, 1, "a日xy本b\x1b[1;3H\x1b[4P")), ["a  b"]);
+}
+
+#[test]
 fn one_column_screen_drops_wide_characters() {
     let t = term(1, 2, "日a");
     assert_eq!(lines(&t), ["a", ""]);

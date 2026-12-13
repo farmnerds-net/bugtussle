@@ -1,0 +1,4 @@
+# The open link is saved and restored with the cursor, and SGR 0 does not close it.
+size 12x3
+---
+\e]8;;http://x\a\e7\e]8;;\a\e[2;1Hno\e8yes\e[0mstill

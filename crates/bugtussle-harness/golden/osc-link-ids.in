@@ -1,0 +1,5 @@
+# Cells with the same id and address are one link wherever they are; without an id each OSC 8 run is its own link, even to the same address.
+size 16x2
+---
+\e]8;id=k;http://x\aone\e]8;;\a \e]8;id=k;http://x\atwo\e]8;;\a \e]8;id=k;http://y\ay\e]8;;\a\r\n
+\e]8;;http://x\ared\e]8;;\a \e]8;;http://x\ablue\e]8;;\a

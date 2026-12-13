@@ -196,7 +196,7 @@ impl Screen {
         // The cursor to carry through the reflow: the live one, or, while a
         // full-screen program is up, the one saved when it started.
         let tracked = if alternate {
-            self.saved[0].map(|saved| saved.cursor)
+            self.saved[0].as_ref().map(|saved| saved.cursor)
         } else {
             Some(self.cursor)
         };

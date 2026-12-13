@@ -114,3 +114,119 @@ proptest! {
         prop_assert_eq!(term.screen().cursor().col, text.len());
     }
 }
+
+/// One cell of the reference model below: which character it belongs to
+/// (by position in the printed text), whether it is the right half of a wide
+/// character, and the character itself.
+type ModelCell = Option<(usize, bool, char)>;
+
+/// An edit of one row at a cursor column, as the model applies it.
+#[derive(Debug, Clone, Copy)]
+enum RowEdit {
+    Delete(usize),
+    Insert(usize),
+    EraseChars(usize),
+    EraseToEnd,
+    EraseToStart,
+}
+
+impl RowEdit {
+    fn sequence(self) -> String {
+        match self {
+            Self::Delete(n) => format!("\x1b[{n}P"),
+            Self::Insert(n) => format!("\x1b[{n}@"),
+            Self::EraseChars(n) => format!("\x1b[{n}X"),
+            Self::EraseToEnd => "\x1b[K".to_owned(),
+            Self::EraseToStart => "\x1b[1K".to_owned(),
+        }
+    }
+
+    fn apply(self, row: &mut Vec<ModelCell>, col: usize) {
+        let cols = row.len();
+        match self {
+            Self::Delete(n) => {
+                let n = n.min(cols - col);
+                row.drain(col..col + n);
+                row.resize(cols, None);
+            }
+            Self::Insert(n) => {
+                let n = n.min(cols - col);
+                row.splice(col..col, std::iter::repeat_n(None, n));
+                row.truncate(cols);
+            }
+            Self::EraseChars(n) => row[col..(col + n).min(cols)].fill(None),
+            Self::EraseToEnd => row[col..].fill(None),
+            Self::EraseToStart => row[..=col].fill(None),
+        }
+    }
+}
+
+fn row_edit() -> impl Strategy<Value = RowEdit> {
+    prop_oneof![
+        4 => (1usize..6).prop_map(RowEdit::Delete),
+        3 => (1usize..6).prop_map(RowEdit::Insert),
+        2 => (1usize..6).prop_map(RowEdit::EraseChars),
+        1 => Just(RowEdit::EraseToEnd),
+        1 => Just(RowEdit::EraseToStart),
+    ]
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(3000))]
+
+    /// Editing a row never leaves half of a wide character, and never lets
+    /// the left half of one character pass for a whole one beside the right
+    /// half of another. The model tracks which character each cell came
+    /// from, which the screen itself cannot see once cells have moved.
+    #[test]
+    fn row_edits_keep_only_whole_wide_characters(
+        text in prop::collection::vec(prop::sample::select(vec!['a', 'b', 'c', '日', '本', '語']), 0..10),
+        edits in prop::collection::vec((row_edit(), 0usize..20), 1..5),
+    ) {
+        const COLS: usize = 20;
+        let mut term = Terminal::new(COLS, 1);
+        let mut model: Vec<ModelCell> = Vec::new();
+        for (id, &c) in text.iter().enumerate() {
+            if c.is_ascii() {
+                model.push(Some((id, false, c)));
+            } else {
+                model.push(Some((id, false, c)));
+                model.push(Some((id, true, c)));
+            }
+        }
+        prop_assume!(model.len() < COLS);
+        model.resize(COLS, None);
+        term.advance(text.iter().collect::<String>().as_bytes());
+
+        for &(edit, col) in &edits {
+            term.advance(format!("\x1b[1;{}H{}", col + 1, edit.sequence()).as_bytes());
+            edit.apply(&mut model, col);
+            // A wide character survives only if both of its own halves are
+            // still side by side.
+            let before = model.clone();
+            let whole = |at: usize| match before[at] {
+                None => false,
+                Some((_, _, c)) if c.is_ascii() => true,
+                Some((id, false, _)) => before.get(at + 1).copied().flatten().is_some_and(|n| n.0 == id && n.1),
+                Some((id, true, _)) => at > 0 && before[at - 1].is_some_and(|p| p.0 == id && !p.1),
+            };
+            for (at, cell) in model.iter_mut().enumerate() {
+                if !whole(at) {
+                    *cell = None;
+                }
+            }
+
+            let mut expected = String::new();
+            for cell in &model {
+                match cell {
+                    None => expected.push(' '),
+                    Some((_, false, c)) => expected.push(*c),
+                    Some((_, true, _)) => {}
+                }
+            }
+            let lines = term.screen().lines();
+            prop_assert_eq!(lines[0].trim_end(), expected.trim_end(), "after {:?} at column {}", edit, col);
+            prop_assert_eq!(term.screen().check_invariants(), Ok(()));
+        }
+    }
+}
