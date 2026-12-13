@@ -1,0 +1,11 @@
+# DECSTR (CSI ! p), the soft reset. Margins, origin mode, insert mode, the
+# rendition, line drawing, the cursor shape and a changed palette entry all
+# go back; the text, the cursor position, the title and mouse reporting
+# stay. The "x" printed afterwards is plain, and DECRC then goes home.
+size 12x4
+---
+\e]2;kept\a\e]4;1;#0000ff\a\e[?1000h
+\e[2;3r\e[?69h\e[3;8s\e[?6h\e[4h\e[?7l\e[1;31m\e(0\e[5 q\e[?25l
+ab\e7
+\e[!p
+x\e8y

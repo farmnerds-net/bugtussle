@@ -4,6 +4,34 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T2, the soft reset)
+
+- **DECSTR (`CSI ! p`) resets what xterm's soft reset resets** (patch 414,
+  `ReallyReset` with `full` false): cursor shown, blink and shape back to
+  default; both pairs of margins removed and DECLRMM off; origin mode off;
+  autowrap on; insert mode off; application cursor keys and keypad off;
+  the rendition cleared; both character sets back to ASCII with the first
+  in use; the checksum form back to the application's; and the saved
+  cursor becomes the home position with all of that reset. The cursor does
+  not move and the screen is not touched. Mouse reporting, focus events,
+  bracketed paste, reverse video, new-line mode, tab stops, the title and
+  the choice of screen are left alone; only `ESC c` resets those.
+- **Both resets put the numbered colours back; neither touches the text,
+  background and cursor colours.** This reverses a T1 assumption. T1 kept
+  the palette across `ESC c`, reasoning that xterm's terminfo entry would
+  not send OSC 104 after it otherwise. xterm's source resets the numbered
+  colours on the soft and the full reset alike (`ResetAnsiColorRequest` in
+  `ReallyReset`), so the terminfo entry is belt and braces. One core test
+  and one golden screen changed their expectation; both are listed in the
+  status file for the T2 report.
+- **A hyperlink left open stays open across a soft reset.** xterm has no
+  OSC 8 to consult. A soft reset clears the rendition, and a hyperlink is
+  not rendition: SGR 0 does not close one either.
+- **A pending wrap survives at the last column and is dropped at a margin
+  that the reset removed**, the same rule as turning DECLRMM off.
+- **Still to come with their own features:** reverse-wrap mode and the
+  protected attribute, which xterm's soft reset also clears.
+
 ## 2026-12-13 (esctest2 on Windows, decided by J.D.)
 
 - **esctest2 runs live on Linux; on Windows the recorded run is replayed

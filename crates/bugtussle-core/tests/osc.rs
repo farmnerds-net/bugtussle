@@ -252,11 +252,14 @@ fn each_dynamic_colour_has_its_own_reset() {
 }
 
 #[test]
-fn a_full_reset_keeps_colour_changes() {
-    // xterm's terminfo entry sends OSC 104 after `ESC c` to reset the
-    // palette, so `ESC c` alone must leave it.
+fn a_full_reset_resets_the_palette_and_keeps_the_dynamic_colours() {
+    // Changed in T2. This test used to say `ESC c` leaves the palette,
+    // reasoning from xterm's terminfo entry, which sends OSC 104 after it.
+    // xterm's source settles it the other way: `ReallyReset` resets the
+    // numbered colours on every reset, and does not touch the text,
+    // background and cursor colours.
     let t = term("\x1b]4;1;#0000ff\x07\x1b]11;#101010\x07\x1bc");
-    assert_eq!(t.screen().palette().color(1), Rgb::new(0, 0, 0xff));
+    assert_eq!(t.screen().palette().color(1), Theme::GRUVBOX_DARK.ansi[1]);
     assert_eq!(
         t.screen().palette().background(),
         Rgb::new(0x10, 0x10, 0x10)
