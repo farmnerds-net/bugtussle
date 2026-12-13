@@ -1,0 +1,26 @@
+[workspace]
+resolver = "3"
+members = ["crates/bugtussle-core", "crates/bugtussle"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100.1"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/farmnerds-net/bugtussle"
+publish = false
+
+# Every external crate is pinned with an exact `=x.y.z` requirement here and
+# referenced from member crates with `workspace = true`. See docs/DECISIONS.md.
+[workspace.dependencies]
+bugtussle-core = { path = "crates/bugtussle-core" }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
