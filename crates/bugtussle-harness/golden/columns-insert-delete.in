@@ -1,0 +1,9 @@
+# DECIC (CSI Pn ' }) and DECDC (CSI Pn ' ~) insert and delete columns at
+# the cursor on every line of the scrolling region, between the left and
+# right margins. Here the region is lines 2-3 and columns 2-6: two columns
+# are opened at column 3, pushing "mn" and "uv" off at the right margin,
+# then one is deleted at column 2. The first and last lines do not move.
+size 8x4
+---
+abcdefgh\r\nijklmnop\r\nqrstuvwx\r\nyz012345
+\e[?69h\e[2;6s\e[2;3r\e[2;3H\e[2'}\e[2;2H\e['~

@@ -989,6 +989,13 @@ impl Screen {
             return;
         }
         let Cursor { row, col, .. } = self.cursor;
+        self.insert_cells(row, col, count);
+    }
+
+    /// Open `count` blank cells at `col` of `row`, which must be between
+    /// the left and right margins: what ICH does on the cursor's line and
+    /// DECIC on every line of the region.
+    fn insert_cells(&mut self, row: usize, col: usize, count: usize) {
         let end = self.right + 1;
         let count = count.min(end - col);
         let blank = self.blank_cell();
@@ -1002,6 +1009,50 @@ impl Screen {
         line.fix_wide();
     }
 
+    /// DECIC and DECDC: insert or delete `count` columns at `col` on every
+    /// line of the scrolling region, between the left and right margins.
+    /// Nothing happens unless the cursor is inside the region both ways
+    /// (xterm's `xtermColScroll`). The cursor is not touched, nor a wrap
+    /// that is pending.
+    fn shift_columns(&mut self, col: usize, count: usize, delete: bool) {
+        if !self.in_scroll_region() {
+            return;
+        }
+        for row in self.top..=self.bottom {
+            if delete {
+                self.delete_cells(row, col, count);
+            } else {
+                self.insert_cells(row, col, count);
+            }
+        }
+    }
+
+    /// DECBI, `ESC 6`: the cursor goes back one column; at the left
+    /// margin a column is inserted there instead.
+    fn back_index(&mut self) {
+        if self.level < 4 {
+            return;
+        }
+        if self.cursor.col == self.left {
+            self.shift_columns(self.left, 1, false);
+        } else {
+            self.move_left(1);
+        }
+    }
+
+    /// DECFI, `ESC 9`: the cursor goes forward one column; at the right
+    /// margin the column at the left margin is deleted instead.
+    fn forward_index(&mut self) {
+        if self.level < 4 {
+            return;
+        }
+        if self.cursor.col == self.right {
+            self.shift_columns(self.left, 1, true);
+        } else {
+            self.move_right(1);
+        }
+    }
+
     /// DCH: delete `count` cells at the cursor, pulling the rest of the line
     /// in from the right margin. Outside the left and right margins it does
     /// nothing; the top and bottom margins do not matter (esctest2
@@ -1012,6 +1063,13 @@ impl Screen {
             return;
         }
         let Cursor { row, col, .. } = self.cursor;
+        self.delete_cells(row, col, count);
+    }
+
+    /// Delete `count` cells at `col` of `row`, which must be between the
+    /// left and right margins: what DCH does on the cursor's line and
+    /// DECDC on every line of the region.
+    fn delete_cells(&mut self, row: usize, col: usize, count: usize) {
         let end = self.right + 1;
         let count = count.min(end - col);
         let blank = self.blank_cell();
@@ -1649,6 +1707,8 @@ impl Perform for Screen {
                 self.carriage_return();
             }
             (b"", b'M') => self.reverse_index(),
+            (b"", b'6') => self.back_index(),
+            (b"", b'9') => self.forward_index(),
             // SPA and EPA: start and end of a protected area, the ISO way
             // to mark what erasing leaves.
             (b"", b'V') => {
@@ -1722,6 +1782,12 @@ impl Perform for Screen {
             (b"$", b'r') => self.change_attributes(params, false),
             (b"$", b't') => self.change_attributes(params, true),
             (b"*", b'x') => self.select_attribute_change_extent(params),
+            (b"'", b'}') if self.level >= 4 => {
+                self.shift_columns(self.cursor.col, count(params, 0), false);
+            }
+            (b"'", b'~') if self.level >= 4 => {
+                self.shift_columns(self.cursor.col, count(params, 0), true);
+            }
             (b"", b'X') => {
                 let Cursor { row, col, .. } = self.cursor;
                 let keep = self.keeps_protected(false);

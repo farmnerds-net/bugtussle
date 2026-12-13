@@ -1,0 +1,9 @@
+# DECBI (ESC 6) and DECFI (ESC 9). In the middle of the margins they only
+# move the cursor. At the left margin the back index opens a column there;
+# at the right margin the forward index deletes the column at the left
+# margin. The region is lines 2-3 and columns 2-6.
+size 8x4
+---
+abcdefgh\r\nijklmnop\r\nqrstuvwx\r\nyz012345
+\e[?69h\e[2;6s\e[2;3r\e[2;4H\e6\e6\e6
+\e[3;5H\e9\e9\e9

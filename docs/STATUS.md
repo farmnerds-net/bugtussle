@@ -13,7 +13,7 @@ T0's is in [docs/reports/T0.md](reports/T0.md).
 
 | T2 gate item | State |
 | --- | --- |
-| esctest2: live on Linux; on Windows the recorded run replayed into the core with identical replies and screens; every skip listed with a reason | Linux: runs in CI on every pull request. 533 pass, 66 fail, 37 are set aside by esctest2 itself, 4 skipped with reasons (`esctest2/skipped.txt`). Windows: the recorder and the replay job are not built yet |
+| esctest2: live on Linux; on Windows the recorded run replayed into the core with identical replies and screens; every skip listed with a reason | Linux: runs in CI on every pull request. 553 pass, 46 fail, 37 are set aside by esctest2 itself, 4 skipped with reasons (`esctest2/skipped.txt`). Windows: the recorder and the replay job are not built yet |
 | Every real-app script passes on Linux and Windows, headless | Not started |
 | Still no renderer code | Enforced in CI |
 
@@ -28,7 +28,7 @@ J.D. settled how esctest2 counts on Windows (2026-12-13): record the Linux run, 
 | `bugtussle-pty`: ConPTY on Windows, the Unix PTY elsewhere | Unix PTY done and tested with real programs on Linux; ConPTY next |
 | esctest2 runner in the harness, run from CI at a pinned commit (it is GPL: run as a program, never copied) | Done. The failing tests are listed in `crates/bugtussle-harness/esctest2/failing.txt`, which may only shrink |
 | esctest2 on Windows: record the Linux run (bytes sent, replies, screens) and replay it into the core in the Windows job | Not started |
-| Work the esctest2 failing list down to nothing | 66 to go (281 at the start). Done: soft reset, window operations and titles, conformance level, 132-column mode, mode reports, reverse wrap, protected characters and the selective erases, all the rectangle operations, and the SGR report. Four tests are on the skip list: they ask for a printer, national character sets and a Hebrew keyboard to be reported as present. Left: colour reports (27), insert and delete column (12), DECDSR (9), back and forward index (8), and ten single tests. The two device-attribute tests wait for a decision on what to claim (see DECISIONS, 2026-12-13, conformance level) |
+| Work the esctest2 failing list down to nothing | 46 to go (281 at the start). Done: soft reset, window operations and titles, conformance level, 132-column mode, mode reports, reverse wrap, protected characters and the selective erases, all the rectangle operations, the SGR report, and the column operations. Four tests are on the skip list: they ask for a printer, national character sets and a Hebrew keyboard to be reported as present. Left: colour reports (27), DECDSR (9), and ten single tests. The two device-attribute tests wait for a decision on what to claim (see DECISIONS, 2026-12-13, conformance level) |
 | Real-app scripts (the spec's list of programs) driving a real PTY | The driver is in place (`harness::session`); no scripts yet |
 | Recorded-session replay | Not started |
 | vttest, scripted where possible | Not started |
@@ -73,6 +73,7 @@ faster scrolling (T5), a palette-changed signal for the renderer (T3).
 - The Release workflow has run end to end (2026-12-13, on J.D.'s tag pushes): it created the releases and attached Windows and Linux builds.
 - Tags and releases put right by J.D. (2026-12-13): `v0.0.0` on `577c885`, `v0.1.0` on `66bcd73`, both published with builds and their reports as notes.
 - Release workflow: a draft left behind by a moved tag is published again, not reused as a draft. The logic moved to `scripts/release-create.sh`, tested in CI against a stand-in for `gh`.
+- T2: column operations: insert and delete column (DECIC, DECDC) and the back and forward index (DECBI, DECFI). 20 more esctest2 tests pass: 46 left.
 - T2: changing attributes in a rectangle or a stream (DECCARA, DECRARA, with DECSACE), and xterm's SGR report (XTREPORTSGR), which esctest2 uses to check them and the SGR tests. 59 more esctest2 tests pass: 66 left.
 - T2: rectangle operations: fill (DECFRA), erase (DECERA), selective erase (DECSERA), copy (DECCRA), and the extent setting DECSACE. In origin mode rectangles now stay inside the margins, which the checksum report got wrong before. 28 more esctest2 tests pass: 125 left.
 - T2: protected characters, the DEC way (DECSCA, respected by the selective erases DECSED and DECSEL) and the ISO way (SPA and EPA, respected by ED, EL and ECH too). 30 more esctest2 tests pass: 153 left.
