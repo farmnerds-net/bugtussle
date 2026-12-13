@@ -13,11 +13,11 @@ T0's is in [docs/reports/T0.md](reports/T0.md).
 
 | T2 gate item | State |
 | --- | --- |
-| esctest2 passes on Linux and Windows, headless; every skip listed with a reason | Linux: runs in CI on every pull request. 315 pass, 281 fail, 44 are set aside by esctest2 itself, 0 skipped. Windows: not started; see the note below the table |
+| esctest2: live on Linux; on Windows the recorded run replayed into the core with identical replies and screens; every skip listed with a reason | Linux: runs in CI on every pull request. 315 pass, 281 fail, 44 are set aside by esctest2 itself, 0 skipped. Windows: the recorder and the replay job are not built yet |
 | Every real-app script passes on Linux and Windows, headless | Not started |
 | Still no renderer code | Enforced in CI |
 
-esctest2 on Windows needs a decision the spec does not make. The suite needs a Unix terminal (Python's `tty` module), and on Windows its output would go through ConPTY, which interprets sequences itself. The plan is to record on Linux what esctest2 sent and what the core answered, and replay that into the core on Windows, requiring identical answers and screens. If J.D. wants esctest2 itself run on Windows some other way (under WSL on the VM, say), that changes the plan, not the work already done.
+J.D. settled how esctest2 counts on Windows (2026-12-13): record the Linux run, replay it into the core on Windows, require identical replies and screens. Not WSL, which routes through ConPTY and would test ConPTY rather than BugTussle. The spec's wording was changed to say so.
 
 | T2 work item | State |
 | --- | --- |
@@ -27,12 +27,15 @@ esctest2 on Windows needs a decision the spec does not make. The suite needs a U
 | Mouse reporting in the encodings the spec lists | Modes are tracked; encoding not started |
 | `bugtussle-pty`: ConPTY on Windows, the Unix PTY elsewhere | Unix PTY done and tested with real programs on Linux; ConPTY next |
 | esctest2 runner in the harness, run from CI at a pinned commit (it is GPL: run as a program, never copied) | Done. The failing tests are listed in `crates/bugtussle-harness/esctest2/failing.txt`, which may only shrink |
+| esctest2 on Windows: record the Linux run (bytes sent, replies, screens) and replay it into the core in the Windows job | Not started |
 | Work the esctest2 failing list down to nothing | 281 to go. Largest groups: window operations (28), mode reports (23), protected erase (25), rectangle operations (71), colour reports (27), soft reset and conformance level (8) |
 | Real-app scripts (the spec's list of programs) driving a real PTY | The driver is in place (`harness::session`); no scripts yet |
 | Recorded-session replay | Not started |
 | vttest, scripted where possible | Not started |
 | Settle T1's open assumptions (list in the T1 report) against esctest2 and real programs | Not started |
 | Fuzz job: report how many inputs each run executed where the agent can read it | Not started |
+
+Planned for T3, asked for by J.D.: a small live smoke test on the Windows VM that goes through ConPTY (start a shell, resize, a few queries), not a required check at first, with the known ConPTY differences listed in `docs/CONPTY.md`.
 
 Carried from T1 and not part of T2's gate: compact scrollback storage and
 faster scrolling (T5), a palette-changed signal for the renderer (T3).

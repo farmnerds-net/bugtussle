@@ -57,13 +57,19 @@ with. The run prints how many; they are neither passes nor failures.
 
 ## Windows
 
-esctest2 cannot run on Windows as it is: it puts its terminal in raw mode
-through Python's `tty` module, which does not exist there. And if it could,
-its output would pass through ConPTY, which interprets sequences itself, so
-the test would be of ConPTY as much as of us.
+esctest2 runs live on Linux. On Windows the recorded run is replayed into the
+core and must produce identical replies and screens. That is the spec's
+wording, settled by J.D. on 2026-12-13.
 
-The core is the same code on both systems. The plan, not built yet, is for the
-Linux run to record what esctest2 sent and what the core answered, and for a
-Windows job to replay the recording into the core and require the same
-answers and the same screens, byte for byte. That shows the core behaves on
-Windows exactly as it did where esctest2 judged it.
+The suite cannot run on Windows as it is: it puts its terminal in raw mode
+through Python's `tty` module, which does not exist there. Running it under
+WSL would route its output through ConPTY, which interprets sequences itself,
+so the test would be of ConPTY rather than of BugTussle.
+
+The core is the same code on both systems. The Linux run will record what
+esctest2 sent and what the core answered, and a Windows job will replay the
+recording into the core and require the same answers and the same screens,
+byte for byte. Neither half is built yet.
+
+The real Windows path, through ConPTY, gets a small live smoke test on the
+Windows VM from T3 on.

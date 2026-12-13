@@ -168,13 +168,16 @@ The agent never decides on its own that something works; a test does. The harnes
 | Fuzzing (`cargo-fuzz`) of the parser and the whole screen model, with random resizes mixed in | Panics, hangs, unbounded memory, broken invariants (cursor inside the grid, line lengths consistent) | 10 minutes per commit in CI; 8 hours before each checkpoint, run as four 2-hour shards in parallel |
 | Golden screens | A byte stream in, an exact screen out: text, attributes, cursor, modes. Stored as reviewable snapshot files | Every commit |
 | Differential testing | The same byte streams fed to our core and to `alacritty_terminal` (test-only dependency); every disagreement is triaged and recorded as theirs, ours, or deliberate | Every commit, on a corpus of recorded sessions |
-| esctest2 (Thomas Dickey's maintained fork of the iTerm2 conformance suite) | Sequence behaviour checked through the terminal's own reports | Every commit from T2 on; every skip listed with a reason |
+| esctest2 (Thomas Dickey's maintained fork of the iTerm2 conformance suite) | Sequence behaviour checked through the terminal's own reports | Every commit from T2 on; every skip listed with a reason. esctest2 runs live on Linux; on Windows the recorded run is replayed into the core and must produce identical replies and screens |
 | vttest | The classic interactive VT100/VT220 screens | Scripted where possible; the rest compared with approved reference screenshots |
 | Unicode width table | Our width for every code point versus the Unicode data files, with known disagreements against common `wcwidth` implementations listed | Every commit |
 | Real-app scripts | Programs driven through a real PTY (ConPTY on Windows, a Unix PTY on Linux) with scripted keystrokes, compared screen by screen: vim and Neovim, tmux (splits, scrollback, nested), htop, less, man, git log and diff, fzf, lazygit, PowerShell with PSReadLine, cmd | Every PR; Linux in CI, Windows on the self-hosted Windows VM |
 | Recorded sessions | asciinema casts of real work replayed and compared, so a bug J.D. hits becomes a permanent test | Every commit |
 | Render snapshots | Known screens drawn offscreen to PNG and compared with approved images within a small tolerance | Every PR from T3 on |
+| ConPTY live smoke test | The real Windows path: a shell started through ConPTY, a resize, a few queries, with every known ConPTY difference listed in `docs/CONPTY.md` | On the Windows VM, from the milestone that brings the window and process launching (T3); not a required check at first |
 | Performance | The budgets in the section above | Micro-benchmarks every PR; full suite at each checkpoint |
+
+**esctest2 on Windows is a replay, not a live run.** The suite needs a Unix terminal, and anything that runs it on Windows (WSL included) routes its output through ConPTY, which interprets sequences itself: that would test ConPTY rather than BugTussle. So the Linux run records what esctest2 sent and what the core answered, and Windows replays the recording into the same core and must produce identical replies and screens. The real Windows path through ConPTY gets its own coverage from the live smoke test in the table above.
 
 **Every bug becomes a test first.** When J.D. reports a glitch, the agent reproduces it as a failing golden screen or recorded session, then fixes it. A fix without a test that failed before it is not done.
 
@@ -190,14 +193,14 @@ Nothing gets a window until the core passes the conformance suites. Each gate is
 | --- | --- | --- |
 | T0 · Setup | Repo, CI on Linux and Windows, pinned crates, references checked, open decisions answered | CI green on both platforms; core dependency check passes; decisions recorded |
 | T1 · Headless core | Parser, screen model, scrollback, widths; golden screens, fuzzing, differential tests | 8-hour fuzz run clean; golden, differential and width tests pass; no window code exists yet |
-| T2 · Full coverage | Every v1-must sequence, ConPTY and Unix PTY, real-app scripts and esctest2 in the harness | **Correctness gate:** esctest2 and every real-app script pass on Linux and Windows, headless |
+| T2 · Full coverage | Every v1-must sequence, ConPTY and Unix PTY, real-app scripts and esctest2 in the harness | **Correctness gate:** esctest2 runs live on Linux; on Windows the recorded run is replayed into the core and must produce identical replies and screens. Every real-app script passes on Linux and Windows, headless |
 | T3 · First window | GPU renderer, fonts, procedural box drawing, damage tracking, DPI, no-GPU fallback | Render snapshots match; 24-hour scripted soak of PowerShell, ssh and tmux on the VM is clean |
 | T4 · Input | Kitty keyboard protocol, IME, AltGr, mouse, selection, paste safety, hyperlinks, search | Layout and IME tests pass (US, UK, German, Japanese), all scripted on the Windows VM |
 | T5 · Speed | Latency, throughput, flood, memory and idle work until every budget is met | Every performance budget met on the Windows VM, GPU and no-GPU paths, numbers in the report |
 | T6 · Daily driver | Tabs, splits, live config, themes, profiles (PowerShell, cmd, WSL, ssh), installer | 7-day scripted soak clean; tag v1.0; every bug J.D. reports later becomes a test first |
 | T7 · Linux and macOS | Wayland and X11 on Linux, Metal on macOS, same harness, platform-specific input tests | Whole harness passes on Linux and macOS; green on GitHub's hosted runners |
 
-T2's gate matters most: no renderer code is written until the headless core passes esctest2 and every real-app script on both platforms. v1.0 is tagged at T6; T7 brings Linux and macOS up to the same bar.
+T2's gate matters most: no renderer code is written until the headless core passes esctest2 (live on Linux, replayed on Windows) and every real-app script on both platforms. v1.0 is tagged at T6; T7 brings Linux and macOS up to the same bar.
 
 ## Working rules for Fable
 
