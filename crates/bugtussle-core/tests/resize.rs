@@ -391,6 +391,25 @@ fn text_printed_after_a_resize_lands_where_the_cursor_is() {
     assert_eq!(lines(&t), ["hello world", "", ""]);
 }
 
+#[test]
+fn a_dropped_character_is_not_a_cluster_to_join() {
+    // Found by the screen fuzzer. After a resize to one column, a wide
+    // character is dropped; the next character must not try to join a
+    // cluster at the place the last character was written before the resize.
+    let mut t = term(9, 14, "ab");
+    t.resize(1, 1);
+    t.advance("日\u{FFFD}".as_bytes());
+    t.screen().check_invariants().unwrap();
+    assert_eq!(lines(&t), ["\u{FFFD}"]);
+
+    // The same without a resize: autowrap off, a wide character that does
+    // not fit is dropped, and a joiner after it has nothing new to join.
+    let mut t = term(3, 1, "\x1b[?7lab🇺");
+    t.advance("日🇸".as_bytes());
+    t.screen().check_invariants().unwrap();
+    assert_eq!(t.screen().cell(0, 2).unwrap().text(), "🇸");
+}
+
 // --- Properties ---------------------------------------------------------------
 
 /// Text a shell session might produce: words, wide characters, line breaks.

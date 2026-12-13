@@ -11,7 +11,7 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 
 | T1 gate item | State |
 | --- | --- |
-| 8-hour fuzz run clean (four 2-hour shards) | Not started |
+| 8-hour fuzz run clean (four 2-hour shards) | Workflow ready; the gate run is made on the final T1 commit |
 | Golden-screen tests pass | Passing: 65 cases |
 | Differential tests pass | Passing: 51 golden cases and 3,000 generated streams per run, 18 disagreements triaged |
 | Width tests pass | Passing for single characters; cluster widths come with the screen model |
@@ -30,7 +30,7 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 | Scrollback | Bounded and working; compact ring-buffer storage is T5 work |
 | Harness: golden screens | Done: format, runner, 65 reviewed cases |
 | Harness: differential tests against `alacritty_terminal` | Done: text, cursor and screen compared; styles and scrollback not yet |
-| Fuzz targets (`cargo-fuzz`) and the sharded CI job | Next |
+| Fuzz targets (`cargo-fuzz`) and the sharded CI job | Done: two targets, 10 minutes per commit in CI, gate run by pushing a `gate/` branch |
 | Parser and screen-update micro-benchmarks | Not started |
 
 ## Done
@@ -54,6 +54,7 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 - T1: resize with reflow in `bugtussle-core::screen`.
 - T1: replies to the program (cursor position, device attributes, mode and setting queries).
 - T1: differential tests against `alacritty_terminal`; two bugs of ours found and fixed.
+- T1: fuzz targets and CI jobs; one crash found and fixed.
 
 ## Parked
 
