@@ -183,6 +183,7 @@ impl Screen {
                 9 => Some(modes.mouse_x10),
                 12 => Some(modes.cursor_blink),
                 25 => Some(modes.cursor_visible),
+                69 => Some(modes.left_right_margins),
                 47 | 1047 | 1049 => Some(self.alternate_active),
                 1000 => Some(modes.mouse_normal),
                 1002 => Some(modes.mouse_button_event),
@@ -234,6 +235,7 @@ impl Screen {
         let setting = match request.as_slice() {
             b"m" => Some(format!("{}m", sgr_parameters(&self.pen))),
             b"r" => Some(format!("{};{}r", self.top + 1, self.bottom + 1)),
+            b"s" => Some(format!("{};{}s", self.left + 1, self.right + 1)),
             b" q" => Some(format!("{} q", self.cursor_style)),
             _ => None,
         };

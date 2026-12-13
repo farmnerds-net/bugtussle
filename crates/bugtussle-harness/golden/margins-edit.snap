@@ -1,0 +1,12 @@
+size 8x5
+cursor 3,0
+pen default
+region 0-4 columns 2-5
+modes +left-right-margins
+tabs none
+--- screen
+|abc degh|
+|ijkn  op|
+|qr    wx|
+|yzstuvEF|
+|  ABCD  |

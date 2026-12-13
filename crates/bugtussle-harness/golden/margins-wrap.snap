@@ -1,0 +1,11 @@
+size 10x4
+cursor 2,4
+pen default
+region 0-3 columns 2-5
+modes +left-right-margins
+tabs 8
+--- screen
+|  abcd    |
+|  efgh    |
+|  ij      |
+|          |

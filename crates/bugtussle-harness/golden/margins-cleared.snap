@@ -1,0 +1,11 @@
+size 10x3
+cursor 0,4
+pen default
+region 0-2
+modes default
+tabs 8
+replies \eP1$r1;10s\e\\\e[?69;2$y
+--- screen
+|abcZYfghij| wrapped
+|kl        |
+|          |

@@ -4,6 +4,67 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T1, left and right margins)
+
+- **DECLRMM (`?69`) and DECSLRM (`CSI Pl ; Pr s`) behave as xterm's do.** The
+  rules below were taken from the esctest2 cases for each sequence (read,
+  not run; each test in `crates/bugtussle-core/tests/margins.rs` names the
+  case it restates).
+- **`CSI s` has two meanings.** With the mode on it sets the margins; with
+  it off it is the old "save cursor". Turning the mode off removes the
+  margins.
+- **Setting margins** needs at least two columns, left before right. A
+  missing or zero value is the first or last column, and a right margin
+  past the edge is the edge. A valid request moves the cursor home; a
+  refused one changes nothing.
+- **Printing.** A line ends at the right margin for a cursor at or left of
+  it, and at the edge of the screen for a cursor already past it. Wrapping
+  continues at the left margin of the next line.
+- **Moving.** Carriage return goes to the left margin, or to the edge of the
+  screen from left of the margin (always to the margin in origin mode).
+  Backspace and cursor-left stop at the left margin unless they start left
+  of it; cursor-right and tab stop at the right margin unless they start
+  past it. Back-tab ignores the margins.
+- **Addressing.** In origin mode CUP and CHA count columns from the left
+  margin and stop at the right one. HPA does not (esctest2
+  `HPA_IgnoresOriginMode`). VPA changes the row only.
+- **Scrolling.** A line feed at the bottom margin, or a reverse line feed at
+  the top, scrolls only when the cursor is between the left and right
+  margins; outside them it neither scrolls nor moves. SU and SD scroll the
+  rectangle wherever the cursor is. Only the columns between the margins
+  move.
+- **Editing.** ICH and DCH work between the margins and do nothing with the
+  cursor outside them; the top and bottom margins do not matter to them.
+  IL and DL need the cursor inside both pairs of margins. ECH, EL and ED
+  ignore margins.
+- **Cleared by** the screen-alignment test, a full reset, a resize, and
+  turning the mode off.
+- **Our own choices, where no source speaks:**
+  - Columns scrolled out between margins are not kept in the scrollback.
+    A column of a line is not a line of history.
+  - A line that wrapped at a margin is not marked as continuing on the
+    next. Reflow and copying join lines that ran to the edge of the
+    screen; text laid out in a column must not be joined.
+  - A wide character lying across a margin is removed when the columns
+    beside it scroll, by the rule that a wide character that loses a half
+    goes entirely.
+  - A wrap pending at the right margin is dropped when the margin goes
+    away (mode off, or a saved cursor restored after the margins moved).
+- **Assumption to confirm in T2:** `CSI 4 s`, with only the left margin
+  given, sets the left margin and leaves the right at the edge. That is the
+  DEC definition. One esctest2 case (`DECSET_DECLRMM_SetLeft`) expects
+  otherwise unless the suite is run with an xterm option flag whose meaning
+  its sources do not explain.
+- **Alacritty has no left and right margins**, so the four golden cases that
+  use them are in the differential triage list as `theirs`.
+- **Scope: selection and the input encoder move from T1 to T2.** The spec
+  gives T1 as "parser, screen model, scrollback, widths; golden screens,
+  fuzzing, differential tests", and its gate as the fuzz run plus those
+  three test layers. The status file had listed selection and the input
+  encoder under T1; they are "v1 must" items, which is T2's work ("every
+  v1-must sequence"), and neither is tested by T1's gate. Mouse reporting
+  and the keyboard encodings go with them.
+
 ## 2026-12-13 (T1, shell integration)
 
 - **Working directory, OSC 7.** `OSC 7 ; file://host/path`. There is no

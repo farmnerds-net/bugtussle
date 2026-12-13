@@ -1,0 +1,4 @@
+# A line feed at the bottom margin scrolls only the columns between the left and right margins; outside them it neither scrolls nor moves, and nothing goes to the scrollback.
+size 8x4
+---
+abcdefgh\r\nijklmnop\r\nqrstuvwx\r\nyzABCDEF\e[?69h\e[3;6s\e[2;3r\e[3;4H\n\e[3;8H\n

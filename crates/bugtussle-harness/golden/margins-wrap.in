@@ -1,0 +1,4 @@
+# With DECLRMM on, DECSLRM sets left and right margins: text turns at the right margin and continues at the left one, and a line that turned at a margin is not marked as continuing.
+size 10x4
+---
+\e[?69h\e[3;6s\e[1;3Habcdefghij

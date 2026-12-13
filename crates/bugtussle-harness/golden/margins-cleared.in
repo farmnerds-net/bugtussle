@@ -1,0 +1,4 @@
+# Turning the mode off removes the margins, and CSI s goes back to meaning "save cursor".
+size 10x3
+---
+\e[?69h\e[3;6s\e[?69labcdefghijkl\e[1;4H\e[sXY\e[uZ\eP$qs\e\\\e[?69$p

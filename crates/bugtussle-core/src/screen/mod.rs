@@ -8,11 +8,10 @@
 //! The reference for behaviour is xterm. This first version covers printing
 //! (with wrapping, wide characters and grapheme clusters), the C0 controls,
 //! cursor movement, erasing, inserting and deleting, scrolling and scroll
-//! regions, SGR, tab stops, save and restore cursor, the DEC line-drawing
+//! regions with all four margins, SGR, tab stops, save and restore cursor, the DEC line-drawing
 //! character set, the alternate screen, resizing with reflow, the replies a
 //! program can ask for, and the operating system commands: titles, colours,
-//! hyperlinks, clipboard, working directory and shell marks. Left and right
-//! margins are not here yet; see `docs/STATUS.md`.
+//! hyperlinks, clipboard, working directory and shell marks.
 
 mod base64;
 mod cell;
@@ -126,6 +125,9 @@ pub struct Modes {
     pub mouse_sgr: bool,
     /// `?1007`: the wheel sends cursor keys on the alternate screen.
     pub alternate_scroll: bool,
+    /// DECLRMM (`?69`): the left and right margins can be set with DECSLRM,
+    /// and `CSI s` means that rather than "save cursor".
+    pub left_right_margins: bool,
 }
 
 impl Default for Modes {
@@ -149,6 +151,7 @@ impl Default for Modes {
             mouse_any_event: false,
             mouse_sgr: false,
             alternate_scroll: false,
+            left_right_margins: false,
         }
     }
 }
@@ -179,6 +182,11 @@ pub struct Screen {
     /// First and last row of the scroll region, inclusive.
     top: usize,
     bottom: usize,
+    /// First and last column of the scroll region, inclusive: the left and
+    /// right margins. The whole width unless DECLRMM is on and DECSLRM has
+    /// narrowed them.
+    left: usize,
+    right: usize,
 
     modes: Modes,
     tab_stops: Vec<bool>,
@@ -242,6 +250,8 @@ impl Screen {
             saved: [None, None],
             top: 0,
             bottom: rows - 1,
+            left: 0,
+            right: cols - 1,
             modes: Modes::default(),
             tab_stops: default_tab_stops(cols),
             charsets: [Charset::Ascii; 2],
@@ -328,6 +338,12 @@ impl Screen {
         self.scrollback.iter()
     }
 
+    /// First and last column of the scroll region, counted from 0: the left
+    /// and right margins. The whole width unless a program has set them.
+    pub fn margins(&self) -> (usize, usize) {
+        (self.left, self.right)
+    }
+
     /// The window title set by the program.
     pub fn title(&self) -> &str {
         &self.title
@@ -389,6 +405,12 @@ impl Screen {
     /// of the first problem found. Used by tests and fuzzing; a healthy
     /// screen always returns `Ok`.
     pub fn check_invariants(&self) -> Result<(), String> {
+        if self.left >= self.right && self.cols > 1 || self.right >= self.cols {
+            return Err(format!(
+                "margins {}..={} on a screen {} wide",
+                self.left, self.right, self.cols
+            ));
+        }
         if self.grid.len() != self.rows || self.inactive.len() != self.rows {
             return Err(format!(
                 "{} and {} rows stored, {} expected",
@@ -400,9 +422,12 @@ impl Screen {
         if self.cursor.row >= self.rows || self.cursor.col >= self.cols {
             return Err(format!("cursor {:?} is outside the grid", self.cursor));
         }
-        if self.cursor.pending_wrap && self.cursor.col != self.cols - 1 {
+        if self.cursor.pending_wrap
+            && self.cursor.col != self.cols - 1
+            && self.cursor.col != self.right
+        {
             return Err(format!(
-                "pending wrap away from the last column: {:?}",
+                "pending wrap away from the right margin and the last column: {:?}",
                 self.cursor
             ));
         }
@@ -488,11 +513,27 @@ impl Screen {
         Row::blank(self.cols, self.pen.bg)
     }
 
+    /// Whether the left and right margins are the edges of the screen.
+    fn full_width(&self) -> bool {
+        self.left == 0 && self.right == self.cols - 1
+    }
+
+    /// Whether the cursor is between the left and right margins.
+    fn in_margins(&self) -> bool {
+        (self.left..=self.right).contains(&self.cursor.col)
+    }
+
     /// Scroll rows `top..=bottom` up by `count`, filling with blank lines at
     /// the bottom. Lines leaving the top of the primary screen are kept in
-    /// the scrollback when `keep` is set.
+    /// the scrollback when `keep` is set. With left and right margins set,
+    /// only the columns between them move, and nothing is kept: a column of
+    /// a line is not a line of history.
     fn scroll_up(&mut self, top: usize, bottom: usize, count: usize, keep: bool) {
         let count = count.min(bottom + 1 - top);
+        if !self.full_width() {
+            self.scroll_columns(top, bottom, count, true);
+            return;
+        }
         for _ in 0..count {
             let line = self.grid.remove(top);
             if keep && top == 0 && !self.alternate_active && self.scrollback_limit > 0 {
@@ -507,9 +548,14 @@ impl Screen {
     }
 
     /// Scroll rows `top..=bottom` down by `count`, filling with blank lines
-    /// at the top.
+    /// at the top. With left and right margins set, only the columns between
+    /// them move.
     fn scroll_down(&mut self, top: usize, bottom: usize, count: usize) {
         let count = count.min(bottom + 1 - top);
+        if !self.full_width() {
+            self.scroll_columns(top, bottom, count, false);
+            return;
+        }
         for _ in 0..count {
             self.grid.remove(bottom);
             let blank = self.blank_row();
@@ -517,10 +563,61 @@ impl Screen {
         }
     }
 
+    /// Scroll the rectangle of rows `top..=bottom` between the left and
+    /// right margins by `count` rows, up or down, filling with blanks.
+    fn scroll_columns(&mut self, top: usize, bottom: usize, count: usize, up: bool) {
+        let (left, right) = (self.left, self.right);
+        let blank = self.blank_cell();
+        for row in &mut self.grid[top..=bottom] {
+            // A wide character lying across a margin is cut by the scroll,
+            // so it goes entirely. A line that is partly moved is no longer
+            // the continuation of the one above it.
+            row.split_wide(left);
+            row.split_wide(right + 1);
+            row.clear_wrap();
+        }
+        let height = bottom + 1 - top;
+        for step in 0..height {
+            // Work away from the direction of travel so that every row is
+            // read before it is written.
+            let to = if up { top + step } else { bottom - step };
+            let from = if up {
+                to.checked_add(count).filter(|&from| from <= bottom)
+            } else {
+                to.checked_sub(count).filter(|&from| from >= top)
+            };
+            match from {
+                Some(from) => {
+                    let (source, target) = if from < to {
+                        let (head, tail) = self.grid.split_at_mut(to);
+                        (&mut head[from], &mut tail[0])
+                    } else {
+                        let (head, tail) = self.grid.split_at_mut(from);
+                        (&mut tail[0], &mut head[to])
+                    };
+                    for col in left..=right {
+                        target.cells[col] =
+                            std::mem::replace(&mut source.cells[col], blank.clone());
+                    }
+                }
+                None => {
+                    for cell in &mut self.grid[to].cells[left..=right] {
+                        *cell = blank.clone();
+                    }
+                }
+            }
+        }
+    }
+
     /// Move down one line, scrolling the region when at its bottom.
     fn index(&mut self) {
         if self.cursor.row == self.bottom {
-            self.scroll_up(self.top, self.bottom, 1, true);
+            // Outside the left and right margins the cursor neither scrolls
+            // the region nor leaves it (esctest2
+            // LF_MovesDoesNotScrollOutsideLeftRight).
+            if self.in_margins() {
+                self.scroll_up(self.top, self.bottom, 1, true);
+            }
         } else if self.cursor.row + 1 < self.rows {
             self.cursor.row += 1;
         }
@@ -530,15 +627,25 @@ impl Screen {
     /// Move up one line, scrolling the region when at its top.
     fn reverse_index(&mut self) {
         if self.cursor.row == self.top {
-            self.scroll_down(self.top, self.bottom, 1);
+            if self.in_margins() {
+                self.scroll_down(self.top, self.bottom, 1);
+            }
         } else if self.cursor.row > 0 {
             self.cursor.row -= 1;
         }
         self.cursor.pending_wrap = false;
     }
 
+    /// CR: to the left margin, or to the left edge of the screen when the
+    /// cursor is already left of the margin. In origin mode always to the
+    /// margin (esctest2 CR_MovesToLeftOfScreenWhenLeftOfLeftMargin and
+    /// CR_MovesToLeftMarginWhenLeftOfLeftMarginInOriginMode).
     fn carriage_return(&mut self) {
-        self.cursor.col = 0;
+        self.cursor.col = if self.cursor.col >= self.left || self.modes.origin {
+            self.left
+        } else {
+            0
+        };
         self.cursor.pending_wrap = false;
     }
 
@@ -551,8 +658,32 @@ impl Screen {
             (0, self.rows - 1)
         };
         self.cursor.row = first.saturating_add(row).min(last);
-        self.cursor.col = col.min(self.cols - 1);
         self.cursor.pending_wrap = false;
+        self.move_to_column(col);
+    }
+
+    /// Absolute column addressing, honouring origin mode: with it on, the
+    /// column counts from the left margin and stops at the right one
+    /// (esctest2 CUP_RespectsOriginMode, CHA_RespectsOriginMode).
+    fn move_to_column(&mut self, col: usize) {
+        let (first, last) = if self.modes.origin {
+            (self.left, self.right)
+        } else {
+            (0, self.cols - 1)
+        };
+        self.cursor.col = first.saturating_add(col).min(last);
+        self.cursor.pending_wrap = false;
+    }
+
+    /// The last column the cursor reaches by moving or printing rightwards
+    /// from where it is: the right margin, or the edge of the screen when
+    /// it is already past the margin.
+    fn right_limit(&self) -> usize {
+        if self.cursor.col <= self.right {
+            self.right
+        } else {
+            self.cols - 1
+        }
     }
 
     fn move_up(&mut self, count: usize) {
@@ -576,19 +707,30 @@ impl Screen {
     }
 
     fn move_right(&mut self, count: usize) {
-        self.cursor.col = self.cursor.col.saturating_add(count).min(self.cols - 1);
+        let limit = self.right_limit();
+        self.cursor.col = self.cursor.col.saturating_add(count).min(limit);
         self.cursor.pending_wrap = false;
     }
 
+    /// Leftwards the cursor stops at the left margin, or at the edge of the
+    /// screen when it starts left of the margin. Backspace does the same.
     fn move_left(&mut self, count: usize) {
-        self.cursor.col = self.cursor.col.saturating_sub(count);
+        let limit = if self.cursor.col >= self.left {
+            self.left
+        } else {
+            0
+        };
+        self.cursor.col = self.cursor.col.saturating_sub(count).max(limit);
         self.cursor.pending_wrap = false;
     }
 
+    /// Tabs stop at the right margin (esctest2 CHT_IgnoresScrollingRegion,
+    /// whose name notwithstanding checks exactly that).
     fn tab_forward(&mut self, count: usize) {
+        let limit = self.right_limit();
         for _ in 0..count {
-            let next = (self.cursor.col + 1..self.cols).find(|&col| self.tab_stops[col]);
-            self.cursor.col = next.unwrap_or(self.cols - 1);
+            let next = (self.cursor.col + 1..=limit).find(|&col| self.tab_stops[col]);
+            self.cursor.col = next.unwrap_or(limit);
         }
     }
 
@@ -649,42 +791,79 @@ impl Screen {
         self.cursor.pending_wrap = false;
     }
 
+    /// ICH: open `count` blank cells at the cursor, pushing the rest of the
+    /// line towards the right margin and off it. Outside the margins it
+    /// does nothing (esctest2 ICH_IsNoOpWhenCursorBeginsOutsideScrollRegion).
     fn insert_blanks(&mut self, count: usize) {
+        self.cursor.pending_wrap = false;
+        if !self.in_margins() {
+            return;
+        }
         let Cursor { row, col, .. } = self.cursor;
-        let count = count.min(self.cols - col);
+        let end = self.right + 1;
+        let count = count.min(end - col);
         let blank = self.blank_cell();
         let line = &mut self.grid[row];
-        line.cells[col..].rotate_right(count);
+        line.split_wide(end);
+        line.cells[col..end].rotate_right(count);
         for cell in &mut line.cells[col..col + count] {
             *cell = blank.clone();
         }
         line.clear_wrap();
         line.fix_wide();
-        self.cursor.pending_wrap = false;
     }
 
+    /// DCH: delete `count` cells at the cursor, pulling the rest of the line
+    /// in from the right margin. Outside the left and right margins it does
+    /// nothing; the top and bottom margins do not matter (esctest2
+    /// DCH_DoesNothingOutsideLeftRightMargin, DCH_WorksOutsideTopBottomMargin).
     fn delete_chars(&mut self, count: usize) {
+        self.cursor.pending_wrap = false;
+        if !self.in_margins() {
+            return;
+        }
         let Cursor { row, col, .. } = self.cursor;
-        let count = count.min(self.cols - col);
+        let end = self.right + 1;
+        let count = count.min(end - col);
         let blank = self.blank_cell();
-        let cols = self.cols;
         let line = &mut self.grid[row];
         // A wide character cut by either end of the deleted range goes
         // entirely. Without this, the left half of one and the right half of
         // another could be shifted together and look like one character.
         line.split_wide(col);
         line.split_wide(col + count);
-        line.cells[col..].rotate_left(count);
-        for cell in &mut line.cells[cols - count..] {
+        // So does one lying across the right margin: its left half moves.
+        line.split_wide(end);
+        line.cells[col..end].rotate_left(count);
+        for cell in &mut line.cells[end - count..end] {
             *cell = blank.clone();
         }
         line.clear_wrap();
         line.fix_wide();
-        self.cursor.pending_wrap = false;
     }
 
+    /// Whether the cursor is inside the scroll region, both ways. IL and DL
+    /// work only there (esctest2 DL_OutsideLeftRightScrollRegion).
     fn in_scroll_region(&self) -> bool {
-        (self.top..=self.bottom).contains(&self.cursor.row)
+        (self.top..=self.bottom).contains(&self.cursor.row) && self.in_margins()
+    }
+
+    /// DECSLRM, `CSI Pl ; Pr s`: set the left and right margins. Parameters
+    /// count from 1 and 0 means "default": the first and the last column.
+    /// A right margin past the edge is the last column. Margins need at
+    /// least two columns. Setting them moves the cursor home.
+    fn set_margins(&mut self, left: usize, right: usize) {
+        let left = left.max(1);
+        let right = if right == 0 || right > self.cols {
+            self.cols
+        } else {
+            right
+        };
+        if left < right {
+            self.left = left - 1;
+            self.right = right - 1;
+            self.move_to(0, 0);
+        }
     }
 
     fn set_scroll_region(&mut self, top: usize, bottom: usize) {
@@ -719,6 +898,11 @@ impl Screen {
         match self.saved[usize::from(self.alternate_active)].clone() {
             Some(saved) => {
                 self.cursor = saved.cursor;
+                // The margins may have moved since the cursor was saved; a
+                // wrap is only pending at the end of a line.
+                if self.cursor.col != self.right && self.cursor.col != self.cols - 1 {
+                    self.cursor.pending_wrap = false;
+                }
                 self.pen = saved.pen;
                 self.link = saved.link;
                 self.modes.origin = saved.origin;
@@ -772,6 +956,8 @@ impl Screen {
         }
         self.top = 0;
         self.bottom = self.rows - 1;
+        self.left = 0;
+        self.right = self.cols - 1;
         self.cursor = Cursor::default();
     }
 
@@ -791,6 +977,19 @@ impl Screen {
             }
             9 => self.modes.mouse_x10 = on,
             12 => self.modes.cursor_blink = on,
+            69 => {
+                self.modes.left_right_margins = on;
+                if !on {
+                    // Turning the mode off removes the margins. A wrap that
+                    // was pending at the old right margin has nothing to
+                    // wrap at any more.
+                    self.left = 0;
+                    self.right = self.cols - 1;
+                    if self.cursor.col != self.right {
+                        self.cursor.pending_wrap = false;
+                    }
+                }
+            }
             25 => self.modes.cursor_visible = on,
             47 => self.set_alternate(on),
             1047 => {
@@ -941,12 +1140,35 @@ impl Screen {
 
     /// Place the cursor after a character of `width` cells written at `col`.
     fn advance(&mut self, width: usize, col: usize) {
-        if col + width >= self.cols {
-            self.cursor.col = self.cols - 1;
+        // The line ends at the right margin for a character written at or
+        // before it, and at the edge of the screen for one written past it.
+        let limit = if col <= self.right {
+            self.right
+        } else {
+            self.cols - 1
+        };
+        if col + width > limit {
+            self.cursor.col = limit;
             self.cursor.pending_wrap = self.modes.autowrap;
         } else {
             self.cursor.col = col + width;
         }
+    }
+
+    /// Continue on the next line: what autowrap does when a character
+    /// arrives with the cursor at the end of the line. `pad` says the last
+    /// cell was left empty because a wide character did not fit in it.
+    fn wrap_line(&mut self, pad: bool) {
+        // Only a line that ran to the edge of the screen is recorded as
+        // continuing on the next. One that turned at a margin is laid out
+        // in a column, which reflow and copying must not join up.
+        if self.full_width() {
+            let line = &mut self.grid[self.cursor.row];
+            line.wrapped = true;
+            line.pad = pad;
+        }
+        self.index();
+        self.carriage_return();
     }
 
     /// A zero-width character: it joins the character before the cursor.
@@ -1005,27 +1227,20 @@ impl Screen {
         // the next one to join: it may be dropped below.
         self.last_put = None;
         if self.cursor.pending_wrap {
-            let line = &mut self.grid[self.cursor.row];
-            line.wrapped = true;
-            line.pad = false;
-            self.index();
-            self.cursor.col = 0;
+            self.wrap_line(false);
         }
         if width == 2 {
             if self.cols < 2 {
                 return;
             }
-            if self.cursor.col == self.cols - 1 {
+            if self.cursor.col == self.right_limit() {
                 // A wide character does not fit in the last column.
                 if !self.modes.autowrap {
                     return;
                 }
-                let row = self.cursor.row;
-                self.erase(row, self.cols - 1, self.cols);
-                self.grid[row].wrapped = true;
-                self.grid[row].pad = true;
-                self.index();
-                self.cursor.col = 0;
+                let Cursor { row, col, .. } = self.cursor;
+                self.erase(row, col, col + 1);
+                self.wrap_line(true);
             }
         }
 
@@ -1155,14 +1370,20 @@ impl Perform for Screen {
                 self.move_up(count(params, 0));
                 self.carriage_return();
             }
-            (b"", b'G' | b'`') => {
+            (b"", b'G') => self.move_to_column(count(params, 0) - 1),
+            // HPA is not relative to the margin, even in origin mode
+            // (esctest2 HPA_IgnoresOriginMode).
+            (b"", b'`') => {
                 self.cursor.col = (count(params, 0) - 1).min(self.cols - 1);
                 self.cursor.pending_wrap = false;
             }
             (b"", b'H' | b'f') => self.move_to(count(params, 0) - 1, count(params, 1) - 1),
             (b"", b'd') => {
+                // VPA moves between rows only; the column stays where it
+                // is, whatever the margins are.
                 let col = self.cursor.col;
-                self.move_to(count(params, 0) - 1, col);
+                self.move_to(count(params, 0) - 1, 0);
+                self.cursor.col = col;
             }
             (b"", b'I') => self.tab_forward(count(params, 0)),
             (b"", b'Z') => self.tab_backward(count(params, 0)),
@@ -1221,6 +1442,12 @@ impl Perform for Screen {
                     self.cursor_style = u8::try_from(style).unwrap_or(0);
                 }
             }
+            // With DECLRMM on this is DECSLRM; otherwise the old SCO "save
+            // cursor", which shares its final byte.
+            (b"", b's') if self.modes.left_right_margins => self.set_margins(
+                usize::from(params.get_or(0, 0)),
+                usize::from(params.get_or(1, 0)),
+            ),
             (b"", b's') => self.save_cursor(),
             (b"", b'u') => self.restore_cursor(),
             (b"", b'h' | b'l') => {
