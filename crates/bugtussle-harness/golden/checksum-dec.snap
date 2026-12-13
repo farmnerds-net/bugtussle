@@ -1,0 +1,12 @@
+size 8x2
+cursor 0,3
+pen default
+region 0-1
+modes default
+tabs none
+replies \eP1!~FF1F\e\\\eP2!~FE9D\e\\\eP3!~0000\e\\\eP4!~FE9D\e\\
+--- screen
+|a b     |
+|        |
+--- styles
+0: 0 bold

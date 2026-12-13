@@ -15,6 +15,7 @@
 
 mod base64;
 mod cell;
+mod checksum;
 mod clipboard;
 mod osc;
 mod palette;
@@ -31,6 +32,10 @@ use unicode_segmentation::UnicodeSegmentation;
 pub use cell::{
     Cell, CellKind, Color, Hyperlink, MAX_CLUSTER_EXTRA_BYTES, MAX_LINK_ID_BYTES,
     MAX_LINK_URI_BYTES, Row, Style, Underline,
+};
+pub use checksum::{
+    CHECKSUM_NO_ATTRIBUTES, CHECKSUM_NO_TRIM, CHECKSUM_POSITIVE, CHECKSUM_UNWRITTEN,
+    CHECKSUM_WHOLE_CHARACTER,
 };
 pub use clipboard::{ClipboardRequest, ClipboardWrite, Selection};
 pub use palette::{Dynamic, Palette, Rgb, Theme};
@@ -217,6 +222,7 @@ pub struct Screen {
     /// Clipboard writes and reads waiting for the application, and what it
     /// allows.
     clipboards: clipboard::Clipboards,
+    checksums: checksum::Checksums,
 
     /// The cursor shape set by DECSCUSR: 0 is the default, 1 and 2 a block,
     /// 3 and 4 an underline, 5 and 6 a bar; odd values blink.
@@ -267,6 +273,7 @@ impl Screen {
             bell_count: 0,
             palette: Palette::default(),
             clipboards: clipboard::Clipboards::default(),
+            checksums: checksum::Checksums::default(),
             cursor_style: 0,
             replies: Vec::new(),
             dcs: report::Dcs::default(),
@@ -942,6 +949,7 @@ impl Screen {
         // and clipboard work already handed over is still the application's
         // to collect.
         fresh.clipboards = std::mem::take(&mut self.clipboards);
+        fresh.checksums = self.checksums.after_reset();
         // Replies already owed to the program are still owed after a reset.
         fresh.replies = std::mem::take(&mut self.replies);
         *self = fresh;
@@ -1434,6 +1442,8 @@ impl Perform for Screen {
             (b">", b'c') => self.secondary_attributes(params),
             (b">", b'q') => self.report_version(params),
             (b"", b't') => self.window_report(params),
+            (b"*", b'y') => self.report_checksum(params),
+            (b"#", b'y') => self.select_checksum_extension(params),
             (b"$", b'p') => self.request_mode(params, false),
             (b"?$", b'p') => self.request_mode(params, true),
             (b" ", b'q') => {

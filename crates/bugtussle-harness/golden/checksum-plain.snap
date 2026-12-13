@@ -1,0 +1,13 @@
+size 8x2
+cursor 0,4
+pen default
+region 0-1
+modes default
+tabs none
+checksum-extension 23
+replies \eP1!~00E9\e\\\eP2!~65E5\e\\\eP3!~0020\e\\\eP4!~67B0\e\\
+--- screen
+|é日b    |
+|        |
+--- styles
+0: 0 bold

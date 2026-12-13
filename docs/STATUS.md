@@ -24,7 +24,7 @@ T0's is in [docs/reports/T0.md](reports/T0.md).
 | Input encoder: xterm legacy keys, application cursor and keypad modes, the kitty keyboard protocol, focus events, bracketed paste with escapes stripped | Not started |
 | Mouse reporting in the encodings the spec lists | Modes are tracked; encoding not started |
 | `bugtussle-pty`: ConPTY on Windows, the Unix PTY elsewhere | Unix PTY done and tested with real programs on Linux; ConPTY next |
-| esctest2 runner in the harness, run from CI at a pinned commit (it is GPL: run as a program, never copied) | A first trial run works end to end through the session. Next: the runner in CI with a list of failing tests that may only shrink. esctest2 reads the screen through DECRQCRA checksums, so that report comes first |
+| esctest2 runner in the harness, run from CI at a pinned commit (it is GPL: run as a program, never copied) | A first trial run works end to end through the session. The checksum report esctest2 reads the screen with (DECRQCRA) is in. Next: the runner in CI with a list of failing tests that may only shrink |
 | Real-app scripts (the spec's list of programs) driving a real PTY | The driver is in place (`harness::session`); no scripts yet |
 | Recorded-session replay | Not started |
 | vttest, scripted where possible | Not started |
@@ -67,6 +67,7 @@ faster scrolling (T5), a palette-changed signal for the renderer (T3).
 - The Release workflow has run end to end (2026-12-13, on J.D.'s tag pushes): it created the releases and attached Windows and Linux builds.
 - Tags and releases put right by J.D. (2026-12-13): `v0.0.0` on `577c885`, `v0.1.0` on `66bcd73`, both published with builds and their reports as notes.
 - Release workflow: a draft left behind by a moved tag is published again, not reused as a draft. The logic moved to `scripts/release-create.sh`, tested in CI against a stand-in for `gh`.
+- T2: checksum reports (DECRQCRA) and xterm's switch for their form (XTCHECKSUM), following xterm 414's arithmetic. Off by default because they read the screen back. 31 tests, 3 golden cases.
 - T2: the headless session (`harness::session`): a real program on a pseudo-terminal, shown on the core, replies sent back, every wait with a deadline and the screen in the error. 14 tests.
 - T2: the Unix pseudo-terminal (`bugtussle-pty`): start a program, read its output through a bounded queue, write, resize, hang up, stop. 25 tests with real programs.
 

@@ -26,6 +26,7 @@ Header lines, before the `---`:
 | `size COLSxROWS` | Screen size. Required |
 | `ambiguous wide` | Treat East Asian ambiguous characters as two cells |
 | `scrollback LINES` | Scrollback limit |
+| `checksum reports` | Answer checksum requests (DECRQCRA), refused by default |
 
 After the `---` comes the input. Line breaks in the file are ignored, so long
 input can be split across lines; spaces are kept. Everything is literal UTF-8
@@ -55,6 +56,7 @@ title "t"                   only when a title is set
 icon "i"                    only when an icon name is set and differs from the title
 cwd host="box" path="/home" only when the shell has reported its directory
 bells 1                     only when the bell has rung
+checksum-extension 5        only when XTCHECKSUM selected a form other than DEC's
 cursor-style 2              only when DECSCUSR set a cursor shape
 link id=k http://x          only when a hyperlink is open: what the next character joins
 clipboard clipboard="hi"    only when a program wrote a clipboard: which one, and the data

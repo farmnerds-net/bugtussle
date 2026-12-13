@@ -4,6 +4,41 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T2, checksum reports)
+
+- **DECRQCRA is implemented and off by default.** The checksum of a
+  one-cell rectangle is that cell's character, so the report lets whatever
+  is writing to the terminal read the screen back, and the answer arrives
+  as if typed. xterm ships with it disallowed (`GetChecksum` is in its
+  default `disallowedWindowOps`) and so do we. The application turns it on
+  with `Screen::set_checksum_reports`; the only caller is the test harness,
+  because esctest2 reads the screen this way. It is not in the spec's "v1
+  must" list of reports and no setting for it is planned in the app.
+- **The arithmetic is xterm's**, patch 414 (`xtermCheckRect` in `screen.c`,
+  `xtermCharSetDec` in `charsets.c`), because DEC's manuals leave it out.
+  The default form is DEC's: written cells add their character cut to 7
+  bits (anything outside Latin-1 counts as ESC) plus bits for bold, blink,
+  inverse, underline and hidden; cells nothing was written to add nothing;
+  the sum is negated.
+- **XTCHECKSUM (`CSI Ps # y`) selects the form and needs no permission**,
+  as in xterm: choosing how a sum would be formed reveals nothing. A reset
+  returns to the form the application configured.
+- **esctest2 will run with form 23** (whole character codes, blanks as
+  spaces, no attributes, not negated), the setting its README gives for
+  xterm (`checksumExtension: 23` with `--xterm-checksum=334`). With DEC's
+  form an erased cell reports nothing, which esctest2's own arithmetic
+  cannot match to the blank it expects.
+- **Known differences from xterm, all in the DEC form:** a line-drawing
+  cell counts as ESC, where xterm reports the byte the program sent (it
+  keeps that byte; we keep the character it became). The protected
+  attribute's bit is added when DECSCA is. The VT525 colour terms are not
+  done; xterm only adds them when set to be a VT525.
+- **Rectangle parameters are parsed once, in `Screen::rect`,** the way
+  xterm's `xtermParseRect` does: missing edges default to the screen's
+  edges, origin mode counts from the margins, edges are pulled inside the
+  screen. The rectangle operations still to come (DECFRA, DECCRA and the
+  rest) will use the same function.
+
 ## 2026-12-13 (T2, the headless session)
 
 - **Real programs are driven through `harness::session::Session`:** the
