@@ -5,6 +5,7 @@ region 0-1
 modes default
 tabs none
 title "café 日"
+icon "first"
 bells 2
 --- screen
 |        |

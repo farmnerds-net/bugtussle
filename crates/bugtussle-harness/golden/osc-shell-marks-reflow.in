@@ -1,0 +1,4 @@
+# Shell marks belong to the line, not the row: when a resize joins or splits a wrapped line they stay on its first row, and marks from both rows are combined.
+size 8x4
+---
+\e]133;A\a$ \e]133;B\aecho long\e]133;C\a\r\nout\R{20x4}\R{5x4}

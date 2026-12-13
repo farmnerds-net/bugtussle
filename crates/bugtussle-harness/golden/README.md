@@ -51,6 +51,8 @@ region 0-1                  scroll region, first and last row
 modes default               modes that differ from power-on: +on, -off
 tabs none                   columns with a tab stop
 title "t"                   only when a title is set
+icon "i"                    only when an icon name is set and differs from the title
+cwd host="box" path="/home" only when the shell has reported its directory
 bells 1                     only when the bell has rung
 cursor-style 2              only when DECSCUSR set a cursor shape
 link id=k http://x          only when a hyperlink is open: what the next character joins
@@ -62,6 +64,7 @@ replies \e[0n               only when the terminal owes the program replies
 --- screen
 |hi é  |                    each row between bars, so trailing blanks show
 |      | wrapped            "wrapped": the text continues on the next row
+|$ ls  | prompt input       shell marks on the row: prompt, input, output, finished[=status]
 --- styles                  runs of cells with a non-default style
 0: 0-1 fg=1 bold            row: columns style
 --- clusters                cells holding more than one character

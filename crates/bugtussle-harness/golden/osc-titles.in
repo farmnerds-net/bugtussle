@@ -1,0 +1,4 @@
+# OSC 0 sets the title and the icon name, OSC 1 the icon name alone and OSC 2 the title alone.
+size 12x2
+---
+\e]0;both\a\e]1;icon\e\\\e]2;title\a

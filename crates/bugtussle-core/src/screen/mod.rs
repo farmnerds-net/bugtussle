@@ -9,9 +9,10 @@
 //! (with wrapping, wide characters and grapheme clusters), the C0 controls,
 //! cursor movement, erasing, inserting and deleting, scrolling and scroll
 //! regions, SGR, tab stops, save and restore cursor, the DEC line-drawing
-//! character set, the alternate screen, resizing with reflow and the replies
-//! a program can ask for. Left and right margins are not here yet; see
-//! `docs/STATUS.md`.
+//! character set, the alternate screen, resizing with reflow, the replies a
+//! program can ask for, and the operating system commands: titles, colours,
+//! hyperlinks, clipboard, working directory and shell marks. Left and right
+//! margins are not here yet; see `docs/STATUS.md`.
 
 mod base64;
 mod cell;
@@ -21,6 +22,7 @@ mod palette;
 mod report;
 mod resize;
 mod sgr;
+mod shell;
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -34,6 +36,7 @@ pub use cell::{
 pub use clipboard::{ClipboardRequest, ClipboardWrite, Selection};
 pub use palette::{Dynamic, Palette, Rgb, Theme};
 pub use report::MAX_PENDING_REPLY_BYTES;
+pub use shell::{MAX_WORKING_DIRECTORY_BYTES, Marks, WorkingDirectory};
 
 use crate::parser::{Params, Perform};
 use crate::width::{WidthClass, is_variation_base, width_class};
@@ -195,6 +198,11 @@ pub struct Screen {
     scrollback_limit: usize,
 
     title: String,
+    /// The name for the window when it is minimised, set by OSC 1 and
+    /// OSC 0.
+    icon_name: String,
+    /// Where the shell last said it is.
+    working_directory: Option<WorkingDirectory>,
     bell_count: u64,
     /// The theme's colours and the changes programs have made to them.
     palette: Palette,
@@ -244,6 +252,8 @@ impl Screen {
             scrollback: VecDeque::new(),
             scrollback_limit: DEFAULT_SCROLLBACK_LINES,
             title: String::new(),
+            icon_name: String::new(),
+            working_directory: None,
             bell_count: 0,
             palette: Palette::default(),
             clipboards: clipboard::Clipboards::default(),
@@ -321,6 +331,12 @@ impl Screen {
     /// The window title set by the program.
     pub fn title(&self) -> &str {
         &self.title
+    }
+
+    /// The icon name set by the program: xterm's name for the window when
+    /// it is minimised. OSC 0 sets it together with the title.
+    pub fn icon_name(&self) -> &str {
+        &self.icon_name
     }
 
     /// The hyperlink the next printed character will be part of: the one

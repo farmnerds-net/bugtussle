@@ -1,0 +1,6 @@
+# A shell with integration: it reports its directory, marks each prompt, the start of the command line and of the output, and reports each command's exit status when the next prompt is drawn.
+size 24x6
+---
+\e]7;file://box/home/me\a\e]133;A\a$ \e]133;B\atrue\r\n\e]133;C\a
+\e]133;D;0\a\e]7;file://box/home/me/src\a\e]133;A\a$ \e]133;B\als nope\r\n\e]133;C\als: no such file\r\n
+\e]133;D;2\a\e]133;A\a$ \e]133;B\a

@@ -11,7 +11,9 @@
 
 use std::collections::VecDeque;
 
-use super::{Cell, CellKind, Color, Cursor, MAX_DIMENSION, Row, Screen, Style, default_tab_stops};
+use super::{
+    Cell, CellKind, Color, Cursor, MAX_DIMENSION, Marks, Row, Screen, Style, default_tab_stops,
+};
 
 /// Whether a cell is empty space: never written to, and with no colour or
 /// other style that would make it visible.
@@ -32,10 +34,12 @@ fn is_empty(row: &Row) -> bool {
 fn wrap_line(
     out: &mut Vec<Row>,
     mut cells: Vec<Cell>,
+    marks: Marks,
     cols: usize,
     cursor_offset: Option<usize>,
     autowrap: bool,
 ) -> Option<Cursor> {
+    let first = out.len();
     let mut row = Row::blank(cols, Color::Default);
     let mut col = 0;
     let mut cursor = None;
@@ -100,6 +104,8 @@ fn wrap_line(
         });
     }
     out.push(row);
+    // The shell's marks belong to the line, so they go on its first row.
+    out[first].marks = marks;
     cursor
 }
 
@@ -114,6 +120,7 @@ fn reflow(
     let mut out = Vec::with_capacity(rows.len());
     let mut new_cursor = None;
     let mut line: Vec<Cell> = Vec::new();
+    let mut marks = Marks::default();
     let mut cursor_offset = None;
     let count = rows.len();
     for (index, row) in rows.into_iter().enumerate() {
@@ -137,10 +144,12 @@ fn reflow(
             cursor_offset = Some(line.len() + within);
         }
         line.append(&mut cells);
+        marks.merge(row.marks);
         if !continues {
             let placed = wrap_line(
                 &mut out,
                 std::mem::take(&mut line),
+                std::mem::take(&mut marks),
                 cols,
                 cursor_offset.take(),
                 autowrap,

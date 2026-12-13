@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+use super::shell::Marks;
+
 /// A colour for text, background or underline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Color {
@@ -291,6 +293,8 @@ pub struct Row {
     /// wrapped whole. Reflow drops the padding instead of treating it as a
     /// space the program wrote.
     pub(crate) pad: bool,
+    /// What the shell said about this line with OSC 133.
+    pub(crate) marks: Marks,
 }
 
 impl Row {
@@ -299,6 +303,7 @@ impl Row {
             cells: vec![Cell::blank(bg); cols],
             wrapped: false,
             pad: false,
+            marks: Marks::default(),
         }
     }
 
@@ -319,6 +324,11 @@ impl Row {
     /// reflowing it leaves that cell out.
     pub fn has_wrap_padding(&self) -> bool {
         self.wrapped && self.pad
+    }
+
+    /// The marks the shell put on this line with OSC 133.
+    pub fn marks(&self) -> Marks {
+        self.marks
     }
 
     /// Mark the line as ending in a line break rather than a wrap.

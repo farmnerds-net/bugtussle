@@ -1,0 +1,14 @@
+size 24x6
+cursor 3,2
+pen default
+region 0-5
+modes default
+tabs 8,16
+cwd host="box" path="/home/me/src"
+--- screen
+|$ true                  | prompt input
+|$ ls nope               | prompt input output finished=0
+|ls: no such file        | output
+|$                       | prompt input finished=2
+|                        |
+|                        |

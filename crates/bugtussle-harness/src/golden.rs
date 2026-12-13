@@ -371,6 +371,24 @@ fn push_row(out: &mut String, row: &Row) {
     if row.is_wrapped() {
         out.push_str(" wrapped");
     }
+    let marks = row.marks();
+    for (set, word) in [
+        (marks.prompt, "prompt"),
+        (marks.input, "input"),
+        (marks.output, "output"),
+    ] {
+        if set {
+            let _ = write!(out, " {word}");
+        }
+    }
+    if marks.finished {
+        match marks.exit_status {
+            Some(status) => {
+                let _ = write!(out, " finished={status}");
+            }
+            None => out.push_str(" finished"),
+        }
+    }
     out.push('\n');
 }
 
@@ -512,6 +530,17 @@ pub fn snapshot(term: &Terminal) -> String {
     }
     if !screen.title().is_empty() {
         let _ = writeln!(out, "title {:?}", screen.title());
+    }
+    if !screen.icon_name().is_empty() && screen.icon_name() != screen.title() {
+        let _ = writeln!(out, "icon {:?}", screen.icon_name());
+    }
+    if let Some(directory) = screen.working_directory() {
+        let _ = writeln!(
+            out,
+            "cwd host={:?} path={:?}",
+            directory.host(),
+            directory.path()
+        );
     }
     if screen.bell_count() > 0 {
         let _ = writeln!(out, "bells {}", screen.bell_count());

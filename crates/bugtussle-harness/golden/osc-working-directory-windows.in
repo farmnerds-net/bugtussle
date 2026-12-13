@@ -1,0 +1,4 @@
+# OSC 9;9 is how PowerShell and cmd report their directory: a plain path, quoted or not. Other uses of OSC 9 are ignored.
+size 12x2
+---
+\e]9;hello\a\e]9;4;1;50\a\e]9;9;"C:\\Users\\me\\My Files"\aps
