@@ -23,7 +23,7 @@ T0's is in [docs/reports/T0.md](reports/T0.md).
 | Selection in the core | Not started |
 | Input encoder: xterm legacy keys, application cursor and keypad modes, the kitty keyboard protocol, focus events, bracketed paste with escapes stripped | Not started |
 | Mouse reporting in the encodings the spec lists | Modes are tracked; encoding not started |
-| `bugtussle-pty`: ConPTY on Windows, the Unix PTY elsewhere | Not started |
+| `bugtussle-pty`: ConPTY on Windows, the Unix PTY elsewhere | Unix PTY done and tested with real programs on Linux; ConPTY next |
 | esctest2 runner in the harness, run from CI at a pinned commit (it is GPL: run as a program, never copied) | Not started |
 | Real-app scripts (the spec's list of programs) driving a real PTY | Not started |
 | Recorded-session replay | Not started |
@@ -65,6 +65,8 @@ faster scrolling (T5), a palette-changed signal for the renderer (T3).
 - T1: differential tests widened to styles, hyperlinks and history; no bug of ours found, four differences triaged.
 - T1 gate passed: 8-hour fuzz run clean on `2e70cde`; report written; workspace version set to 0.1.0.
 - The Release workflow has run end to end (2026-12-13, on J.D.'s tag pushes): it created the releases and attached Windows and Linux builds.
+- Tags and releases put right by J.D. (2026-12-13): `v0.0.0` on `577c885`, `v0.1.0` on `66bcd73`, both published with builds and their reports as notes.
+- T2: the Unix pseudo-terminal (`bugtussle-pty`): start a program, read its output through a bounded queue, write, resize, hang up, stop. 25 tests with real programs.
 
 ## Parked
 
@@ -88,31 +90,24 @@ None of these block work; everything below is worked around until done.
    they are skipped for changes that do not touch the core.
    Desktop-level jobs must never be required. Until this is set, the agent
    follows the PR-only rule by convention.
-4. **Put the milestone tags on the right commits.** The agent's environment
-   is not allowed to push or delete tags or releases. A milestone's tag
-   belongs on the commit that added its gate report:
-
-   | Tag | Commit | On the remote as of 2026-12-13 18:40 UTC |
-   | --- | --- | --- |
-   | `v0.0.0` | `577c885` | Exists, but on `2e70cde`, which is T1's code |
-   | `v0.1.0` | the commit that added `docs/reports/T1.md` | Exists on `2e70cde`: the commit the T1 gate was run on, one before the report. Usable as it is; moving it gives the build the right version number (0.1.0) and the report as release notes |
-   | `0.0.0`, `0.1.0` (no `v`) | should not exist | Still there, each with an empty release, plus a draft release named `v0.0.0` |
-
-   To put everything right: delete all the releases on the Releases page
-   first (the workflow recreates the two real ones with their notes), then
-   from any clone:
+4. **Milestone tags.** Nothing is owed now: `v0.0.0` and `v0.1.0` are on
+   the right commits and their releases are published. The agent's
+   environment is not allowed to push or delete tags or releases, so each
+   gate adds one tag to push. A milestone's tag goes on the commit that
+   added its gate report; when `docs/reports/T2.md` lands, this is the
+   command (the same line works for later milestones with the number
+   changed):
 
    ```sh
-   git fetch origin --tags --force
-   git push origin :refs/tags/0.0.0 :refs/tags/0.1.0 :refs/tags/v0.0.0 :refs/tags/v0.1.0
-   git tag -d 0.0.0 0.1.0 v0.0.0 v0.1.0
-   git tag v0.0.0 577c885
-   git tag v0.1.0 "$(git log --diff-filter=A --format=%H origin/main -- docs/reports/T1.md)"
-   git push origin v0.0.0 v0.1.0
+   git fetch origin
+   git tag v0.2.0 "$(git log --diff-filter=A --format=%H origin/main -- docs/reports/T2.md)"
+   git push origin v0.2.0
    ```
 
-   For later milestones the same line works with the report's number:
-   `v0.<n>.0` goes on the commit that added `docs/reports/T<n>.md`.
+   If a tag ever has to move, delete its release on the Releases page first:
+   GitHub turns the release of a deleted tag into a draft, and the workflow
+   then reuses the draft without publishing it. (Fixing the workflow to
+   publish such a draft is on the agent's list.)
 
 ## Skipped desktop tests (waiting on the VM)
 
