@@ -1,40 +1,72 @@
 # Status
 
-Last updated: 2026-12-13
+Updated with every merged PR. Last update: 2026-12-12.
 
-## Current milestone: T0 Setup
+## Current milestone
 
-| T0 gate item | State |
+**T1 · Headless core**: parser, screen model, scrollback, widths; golden
+screens, fuzzing, differential tests against `alacritty_terminal`.
+
+T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
+
+| T1 gate item | State |
 | --- | --- |
-| Repo exists, MIT OR Apache-2.0 | Done |
-| CI green on Linux and Windows | Done (PR #1) |
-| Core-crate dependency check passes | Done (PR #1) |
-| docs/DECISIONS.md and docs/STATUS.md exist | Done (PR #1) |
-| Crates pinned | Policy in place (D3); no external crates yet |
-| Every reference link in the spec checked | **Blocked: no spec** |
-| Decisions checked against the spec | **Blocked: no spec** |
+| 8-hour fuzz run clean (four 2-hour shards) | Not started |
+| Golden-screen tests pass | Not started |
+| Differential tests pass | Not started |
+| Width tests pass | Not started |
+| No window code exists | Enforced in CI |
+
+## Done
+
+- Spec committed as `docs/SPEC.md`, with its two diagrams redrawn as text.
+- Cargo workspace with the six crates from the spec's architecture, toolchain
+  pinned to Rust 1.100.1, `Cargo.lock` committed.
+- CI on `ubuntu-latest` and `windows-latest`: format, clippy with warnings as
+  errors, tests, build, smoke-run. Cargo registry and build output cached,
+  keyed on `Cargo.lock` and the toolchain version.
+- Dependency gates in CI: core purity (allowlist) and no windowing/GPU crate
+  before the T2 gate.
+- Release workflow: a `v*` tag builds unsigned Windows and Linux binaries and
+  publishes a GitHub release (pre-release for `v0.x`).
+- Dual licence files, README, decisions log.
+- Reference links from the spec checked (results in `docs/reports/T0.md`).
+
+## Parked
+
+Nothing.
 
 ## Waiting for J.D.
 
-- **docs/SPEC.md.** The repo has no spec. It is the contract for all work, so
-  T0 cannot pass its gate and T1 cannot start until it is committed. Everything
-  done so far is spec-independent and provisional.
-- **Self-hosted runner** on the BugTussle VM with label `bugtussle-desktop`.
-  Needed for the T3 soak, T4 IME tests, T5 budgets and T6 soak. Until then,
-  merges go on hosted results and desktop tests are listed as waiting on the VM.
-- **"Require approval for outside contributor workflows"** setting, since the
-  repo is public.
-- **Branch protection on `main`.** This session can't change repo settings.
-  Please require the status checks `build (ubuntu-latest)` and
-  `build (windows-latest)` (Settings, Branches or Rulesets). Until then I only
-  merge after confirming both are green.
-- **Secrets**, if any are later needed (none so far).
-- **Anything that costs money** (none so far).
+None of these block work; everything below is worked around until done.
 
-## Conflicts with the spec
+1. **Register the BugTussle VM runner.** A dedicated Windows VM, runner
+   registered to this repo only, label `bugtussle-desktop`. Not `linbuild` or
+   `winbuild`: those build private repos and must never run jobs from a public
+   one. Needed from T2 (ConPTY end-to-end) and T3 (rendering, soaks). Until
+   then, desktop-level tests are skipped and listed here.
+2. **Repo setting: require approval for outside contributors' workflows.**
+   Settings → Actions → General → "Require approval for all external
+   contributors". Do this before registering the self-hosted runner.
+3. **Repo setting: protect `main`.** Require a pull request and the checks
+   `test (ubuntu-latest)`, `test (windows-latest)` and `dependency gates`.
+   Desktop-level jobs must never be required. Until this is set, the agent
+   follows the PR-only rule by convention.
+4. **Repo setting: let Actions create releases.** If the release workflow's
+   publish job fails with a permissions error, set Settings → Actions →
+   General → Workflow permissions to "Read and write".
 
-None recorded (no spec yet).
+## Skipped desktop tests (waiting on the VM)
 
-## Parked problems
+None yet. T0 and T1 have no desktop-level tests.
 
-None.
+## Notes for J.D.
+
+- 2026-12-12: two agent sessions briefly worked on this repo at once. J.D.
+  named the Claude cloud session as the builder and asked for the other
+  session's T0 (PRs #1 and #2) to be replaced; PR "T0 redo" did that. The
+  older commits remain in `main`'s history, and the branches `t0/setup` and
+  `t0/gate-report` on GitHub are that session's leftovers.
+- The cloud session can push branches and open and merge PRs. It cannot read
+  GitHub Actions logs or change repo settings, and it does not keep running
+  between replies.

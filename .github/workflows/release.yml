@@ -1,0 +1,64 @@
+name: Release
+
+# Runs when a version tag is pushed. v0.x tags are milestone pre-releases
+# with unsigned builds (spec, working rule 9); v1.0.0 is tagged at T6.
+# Hosted standard runners only.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  GH_TOKEN: ${{ github.token }}
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  create:
+    name: create release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Create the release
+        run: |
+          flags=()
+          case "$TAG" in v0.*|*-*) flags+=(--prerelease) ;; esac
+          notes="docs/reports/T$(echo "$TAG" | sed -nE 's/^v0\.([0-9]+)\.0$/\1/p').md"
+          if [ -f "$notes" ]; then flags+=(--notes-file "$notes"); else flags+=(--generate-notes); fi
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "BugTussle $TAG" "${flags[@]}"
+
+  build:
+    name: build (${{ matrix.os }})
+    needs: create
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the pinned toolchain
+        shell: bash
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Test
+        run: cargo test --workspace --locked
+      - name: Build
+        run: cargo build --release --locked -p bugtussle-app
+      - name: Package and upload (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $name = "bugtussle-$env:TAG-windows-x64.zip"
+          Compress-Archive -Path target/release/bugtussle.exe, LICENSE-MIT, LICENSE-APACHE, README.md -DestinationPath $name
+          gh release upload $env:TAG $name --clobber
+      - name: Package and upload (Linux)
+        run: |
+          name="bugtussle-$TAG-linux-x64.tar.gz"
+          tar -czf "$name" -C target/release bugtussle -C ../.. LICENSE-MIT LICENSE-APACHE README.md
+          gh release upload "$TAG" "$name" --clobber
+        if: runner.os == 'Linux'

@@ -1,47 +1,80 @@
 name: CI
 
+# Hosted standard runners only. Larger runners are billed even on public
+# repos, and this org has no payment method. Self-hosted desktop jobs (label
+# bugtussle-desktop) live in their own workflow, are never required checks,
+# and run only for pushes and for PRs from branches inside this repo.
+
 on:
   push:
     branches: [main]
   pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
-  RUSTFLAGS: "-D warnings"
+  RUSTFLAGS: -D warnings
 
-# GitHub-hosted standard runners only. Never larger runners (they cost money).
-# Desktop-level jobs on the self-hosted `bugtussle-desktop` runner live in a
-# separate workflow and are never required checks.
 jobs:
-  build:
-    name: build (${{ matrix.os }})
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install pinned toolchain
+
+      - name: Install the pinned toolchain
         shell: bash
-        run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: fmt
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustc --version --verbose
+          echo "RUSTC_VERSION=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_ENV"
+
+      - name: Cache Cargo registry and build output
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: cargo-${{ runner.os }}-${{ env.RUSTC_VERSION }}-${{ hashFiles('Cargo.lock') }}
+
+      - name: Format
+        if: runner.os == 'Linux'
         run: cargo fmt --all --check
-      - name: clippy
-        run: cargo clippy --workspace --all-targets --locked
-      - name: test
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Test
         run: cargo test --workspace --locked
-      - name: core dependency check
+
+      - name: Build the binary
+        run: cargo build --locked -p bugtussle-app
+
+      - name: Smoke-run the binary
         shell: bash
-        run: ./scripts/check-core-deps.sh
+        run: ./target/debug/bugtussle --version
+
+  deps:
+    name: dependency gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Core purity and no-window gate
+        run: scripts/check-deps.sh

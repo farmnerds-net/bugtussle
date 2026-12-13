@@ -1,0 +1,6 @@
+# Crates the core is allowed to depend on (normal and build dependencies,
+# transitive included). One crate name per line. The core may hold Unicode
+# data and pure-logic helpers only: nothing that touches a window, a GPU, a
+# font or the operating system. Adding a line here needs a dated entry in
+# docs/DECISIONS.md saying why.
+bugtussle-core

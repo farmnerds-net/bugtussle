@@ -1,17 +1,31 @@
-//! Headless terminal core for BugTussle.
+//! BugTussle terminal core.
 //!
-//! This crate must stay free of window, GPU, font and platform code. The CI job
-//! `core-deps` enforces that with `scripts/check-core-deps.sh`.
+//! Everything a terminal *is*, with nothing a terminal *runs on*: the escape
+//! sequence parser, the screen model, scrollback, modes, selection, reflow
+//! and the input encoder. This crate has no window, GPU, font or operating
+//! system dependency, so it can be tested without a screen and embedded in
+//! other projects. CI enforces that rule by checking this crate's dependency
+//! tree against `allowed-deps.txt` (see `scripts/check-deps.sh`).
+//!
+//! Milestone T0: the crate exists and is wired into CI. The parser and
+//! screen model arrive in T1.
 
-#![forbid(unsafe_code)]
-
-/// Crate version, exposed so the binary and tests can report it.
+/// The crate version, as recorded in the workspace manifest.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[cfg(test)]
 mod tests {
+    use super::VERSION;
+
     #[test]
-    fn version_is_set() {
-        assert!(!super::VERSION.is_empty());
+    fn version_is_semver_shaped() {
+        let parts: Vec<&str> = VERSION.split('.').collect();
+        assert_eq!(parts.len(), 3, "version {VERSION} is not MAJOR.MINOR.PATCH");
+        for part in parts {
+            assert!(
+                part.parse::<u32>().is_ok(),
+                "non-numeric version part in {VERSION}"
+            );
+        }
     }
 }

@@ -1,14 +1,15 @@
 [package]
 name = "bugtussle-core"
-description = "Headless terminal core for BugTussle: parser, screen model, scrollback, widths. No window, GPU or OS code."
+description = "BugTussle terminal core: parser, screen model, scrollback, modes, selection, reflow, input encoder. No window, GPU, font or OS code."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+authors.workspace = true
 publish.workspace = true
-
-[dependencies]
 
 [lints]
 workspace = true
+
+[dependencies]
