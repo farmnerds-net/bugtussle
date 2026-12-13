@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc c132930f7c8706815a748d6b4364dd900c78a6d4cd62dd1f229b7f96e4e970d5 # shrinks to margins = (1, 6), region = (1, 4), steps = ["日"]
+cc fb2f439e4b4848d78080e3d82b7c851d8a4c656e146780c25637063b89d1b43c # shrinks to margins = (1, 6), region = (1, 4), steps = ["\u{1b}[9D"]
+cc 57f9c9d9452a1c05190237f849dba570632ed20b2bbd0e5418135fded216a01b # shrinks to margins = (1, 6), region = (1, 4), steps = ["\u{1b}[2I"]

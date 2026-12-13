@@ -1,0 +1,12 @@
+size 12x5
+cursor 2,4
+pen default
+region 1-3 columns 3-8
+modes +origin +left-right-margins
+tabs 8
+--- screen
+|            |
+|   x        |
+|   1Q       |
+|        z   |
+|            |

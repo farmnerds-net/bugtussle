@@ -1,0 +1,4 @@
+# Insert and delete characters, and insert and delete lines, work only between the margins and only with the cursor inside them.
+size 8x5
+---
+abcdefgh\r\nijklmnop\r\nqrstuvwx\r\nyzABCDEF\e[?69h\e[3;6s\e[1;4H\e[@\e[2;4H\e[2P\e[3;4H\e[L\e[4;1H\e[9P\e[4;1H\e[L

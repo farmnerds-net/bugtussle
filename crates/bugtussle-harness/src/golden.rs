@@ -331,6 +331,11 @@ fn describe_modes(modes: &Modes) -> String {
             modes.synchronized_output,
             defaults.synchronized_output,
         ),
+        (
+            "left-right-margins",
+            modes.left_right_margins,
+            defaults.left_right_margins,
+        ),
         ("mouse-x10", modes.mouse_x10, defaults.mouse_x10),
         ("mouse-normal", modes.mouse_normal, defaults.mouse_normal),
         (
@@ -513,7 +518,12 @@ pub fn snapshot(term: &Terminal) -> String {
     );
     let _ = writeln!(out, "pen {}", describe_style(&screen.pen()));
     let (top, bottom) = screen.scroll_region();
-    let _ = writeln!(out, "region {top}-{bottom}");
+    let (left, right) = screen.margins();
+    if (left, right) == (0, screen.cols() - 1) {
+        let _ = writeln!(out, "region {top}-{bottom}");
+    } else {
+        let _ = writeln!(out, "region {top}-{bottom} columns {left}-{right}");
+    }
     let _ = writeln!(out, "modes {}", describe_modes(screen.modes()));
     let tabs: Vec<String> = screen.tab_stops().map(|col| col.to_string()).collect();
     let _ = writeln!(

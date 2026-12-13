@@ -48,6 +48,7 @@ size 6x2
 cursor 0,4                  row,col from 0; "pending-wrap" when set
 pen default                 the style the next character would get
 region 0-1                  scroll region, first and last row
+region 0-1 columns 2-5      the same with left and right margins set
 modes default               modes that differ from power-on: +on, -off
 tabs none                   columns with a tab stop
 title "t"                   only when a title is set

@@ -281,6 +281,8 @@ impl Screen {
         self.rows = rows;
         self.top = 0;
         self.bottom = rows - 1;
+        self.left = 0;
+        self.right = cols - 1;
         self.last_put = None;
     }
 }

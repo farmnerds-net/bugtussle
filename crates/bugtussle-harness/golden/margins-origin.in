@@ -1,0 +1,4 @@
+# In origin mode the cursor is addressed from the corner of the margins and cannot leave them; a carriage return goes to the left margin, a tab stops at the right one.
+size 12x5
+---
+\e[?69h\e[4;9s\e[2;4r\e[?6h\e[1;1Hx\e[99;99Hy\r\tz\e[2;2HQ\e[1G1

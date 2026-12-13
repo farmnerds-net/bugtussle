@@ -25,6 +25,10 @@ fn output() -> impl Strategy<Value = Vec<u8>> {
         });
     let modes = prop::sample::select(vec![
         "\x1b[?6h",
+        "\x1b[?69h",
+        "\x1b[?69l",
+        "\x1b[2;5s",
+        "\x1b[3;9s",
         "\x1b[?6l",
         "\x1b[?7h",
         "\x1b[?7l",
