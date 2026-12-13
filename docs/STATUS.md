@@ -27,7 +27,7 @@ esctest2 on Windows needs a decision the spec does not make. The suite needs a U
 | Mouse reporting in the encodings the spec lists | Modes are tracked; encoding not started |
 | `bugtussle-pty`: ConPTY on Windows, the Unix PTY elsewhere | Unix PTY done and tested with real programs on Linux; ConPTY next |
 | esctest2 runner in the harness, run from CI at a pinned commit (it is GPL: run as a program, never copied) | Done. The failing tests are listed in `crates/bugtussle-harness/esctest2/failing.txt`, which may only shrink |
-| Work the esctest2 failing list down to nothing | 281 to go. Largest groups: window operations (28), mode reports (23), protected erase (25), rectangle operations (66), colour reports (27), soft reset and conformance level (8) |
+| Work the esctest2 failing list down to nothing | 281 to go. Largest groups: window operations (28), mode reports (23), protected erase (25), rectangle operations (71), colour reports (27), soft reset and conformance level (8) |
 | Real-app scripts (the spec's list of programs) driving a real PTY | The driver is in place (`harness::session`); no scripts yet |
 | Recorded-session replay | Not started |
 | vttest, scripted where possible | Not started |
