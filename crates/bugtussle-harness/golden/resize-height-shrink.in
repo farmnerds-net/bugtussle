@@ -1,0 +1,4 @@
+# Shrinking the height moves the top lines into the scrollback; blank lines below the cursor are simply dropped.
+size 8x6
+---
+1\r\n2\r\n3\r\n4\R{8x2}

@@ -1,0 +1,11 @@
+size 6x4
+cursor 1,0
+pen default
+region 0-3
+modes default
+tabs none
+--- screen
+|hello | wrapped
+|wide w| wrapped
+|orld  |
+|short |

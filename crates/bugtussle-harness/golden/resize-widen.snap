@@ -1,0 +1,12 @@
+size 20x5
+cursor 2,2
+pen default
+region 0-4
+modes default
+tabs 8,16
+--- screen
+|hello wide world    |
+|ab                  |
+|cd                  |
+|                    |
+|                    |

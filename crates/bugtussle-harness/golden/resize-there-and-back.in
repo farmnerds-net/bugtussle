@@ -1,0 +1,4 @@
+# Narrowing and widening again restores the screen and the cursor.
+size 16x4
+---
+the quick brown\r\nfox\R{5x4}\R{16x4}

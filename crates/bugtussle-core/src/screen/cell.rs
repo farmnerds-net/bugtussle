@@ -78,10 +78,18 @@ pub enum CellKind {
 /// bound.
 pub const MAX_CLUSTER_EXTRA_BYTES: usize = 64;
 
+/// The base "character" of a cell nothing has been written to. It is never
+/// shown: [`Cell::base`] reports such a cell as a space.
+const UNWRITTEN: char = '\0';
+
 /// One position in the grid.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cell {
-    /// The base character; a space when the cell is blank.
+    /// The base character, or [`UNWRITTEN`]. A cell a program printed a
+    /// space into holds a space; a cell that was erased or never touched is
+    /// unwritten. Both look the same on screen, but only the first is text:
+    /// reflow keeps printed spaces and drops unwritten cells at the end of a
+    /// line.
     ch: char,
     /// The rest of the grapheme cluster: combining marks, joiners, variation
     /// selectors. `None` for almost every cell.
@@ -103,7 +111,7 @@ impl Cell {
     /// every other attribute, as xterm does.
     pub fn blank(bg: Color) -> Self {
         Self {
-            ch: ' ',
+            ch: UNWRITTEN,
             extra: None,
             style: Style {
                 bg,
@@ -122,9 +130,26 @@ impl Cell {
         }
     }
 
-    /// The base character of the cell.
+    /// A cell with nothing written to it that keeps `style`: what is left
+    /// when half of a wide character is overwritten.
+    pub(crate) fn unwritten(style: Style) -> Self {
+        Self {
+            ch: UNWRITTEN,
+            extra: None,
+            style,
+            kind: CellKind::Normal,
+        }
+    }
+
+    /// The base character of the cell; a space when the cell is blank.
     pub fn base(&self) -> char {
-        self.ch
+        if self.ch == UNWRITTEN { ' ' } else { self.ch }
+    }
+
+    /// Whether nothing has been written to the cell since it was last
+    /// erased. A printed space is written; see the note on the field.
+    pub fn is_unwritten(&self) -> bool {
+        self.ch == UNWRITTEN
     }
 
     /// The combining characters that follow the base, if any.
@@ -138,7 +163,7 @@ impl Cell {
         if self.kind == CellKind::WideSpacer {
             return;
         }
-        out.push(self.ch);
+        out.push(self.base());
         out.push_str(self.extra());
     }
 
@@ -149,9 +174,10 @@ impl Cell {
         out
     }
 
-    /// Whether the cell shows nothing: a space with no combining characters.
+    /// Whether the cell shows nothing: unwritten, or a space with no
+    /// combining characters.
     pub fn is_blank(&self) -> bool {
-        self.ch == ' ' && self.extra.is_none() && self.kind == CellKind::Normal
+        self.base() == ' ' && self.extra.is_none() && self.kind == CellKind::Normal
     }
 
     /// Add a combining character to the cluster. Returns `false`, changing
@@ -176,6 +202,10 @@ pub struct Row {
     /// The line was filled to its last column and the text continued on the
     /// next line without a line break from the program.
     pub(crate) wrapped: bool,
+    /// The last cell is padding: a wide character did not fit there and
+    /// wrapped whole. Reflow drops the padding instead of treating it as a
+    /// space the program wrote.
+    pub(crate) pad: bool,
 }
 
 impl Row {
@@ -183,6 +213,7 @@ impl Row {
         Self {
             cells: vec![Cell::blank(bg); cols],
             wrapped: false,
+            pad: false,
         }
     }
 
@@ -195,6 +226,20 @@ impl Row {
     /// break.
     pub fn is_wrapped(&self) -> bool {
         self.wrapped
+    }
+
+    /// Whether the last cell of this wrapped line is padding: a wide
+    /// character did not fit there and moved whole to the next line. The
+    /// padding is not text the program wrote, so copying the line or
+    /// reflowing it leaves that cell out.
+    pub fn has_wrap_padding(&self) -> bool {
+        self.wrapped && self.pad
+    }
+
+    /// Mark the line as ending in a line break rather than a wrap.
+    pub(crate) fn clear_wrap(&mut self) {
+        self.wrapped = false;
+        self.pad = false;
     }
 
     /// The text of the line, with trailing blanks removed.
@@ -221,7 +266,7 @@ impl Row {
             };
             if orphan {
                 let style = self.cells[col].style;
-                self.cells[col] = Cell::new(' ', style, CellKind::Normal);
+                self.cells[col] = Cell::unwritten(style);
             }
         }
     }

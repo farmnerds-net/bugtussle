@@ -1,0 +1,4 @@
+# A shell-like session reflowed narrow: prompt, a long command, output, a fresh prompt with its trailing space.
+size 30x6
+---
+$ echo the quick brown fox jumps over\r\nthe quick brown fox jumps over\r\n$ \R{12x6}

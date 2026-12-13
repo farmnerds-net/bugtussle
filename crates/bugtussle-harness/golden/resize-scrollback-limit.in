@@ -1,0 +1,5 @@
+# Lines a reflow pushes into the scrollback respect its limit.
+size 8x2
+scrollback 3
+---
+abcdefgh\r\nijklmnop\r\nq\R{2x2}

@@ -1,0 +1,12 @@
+size 4x5
+cursor 3,3
+pen default
+region 0-4
+modes default
+tabs none
+--- screen
+|ab  | wrapped
+|    |
+|ab  |
+|end |
+|    |

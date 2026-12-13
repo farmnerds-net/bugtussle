@@ -25,8 +25,22 @@ pub struct Case {
     pub ambiguous_wide: bool,
     /// Scrollback limit, when the case sets one.
     pub scrollback: Option<usize>,
-    /// The bytes the program writes.
-    pub input: Vec<u8>,
+    /// What happens, in order: output from the program, and resizes.
+    pub steps: Vec<Step>,
+}
+
+/// One event in a golden case.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Step {
+    /// The program writes these bytes.
+    Output(Vec<u8>),
+    /// The window is resized to this many columns and rows.
+    Resize {
+        /// New width in cells.
+        cols: usize,
+        /// New height in cells.
+        rows: usize,
+    },
 }
 
 impl Case {
@@ -35,7 +49,7 @@ impl Case {
     /// The header is one directive per line, with `#` starting a comment:
     /// `size COLSxROWS` (required), `ambiguous wide`, `scrollback LINES`. A
     /// line holding only `---` ends the header. Everything after it is the
-    /// input, in the escape notation [`unescape`] reads.
+    /// input, in the notation [`parse_steps`] reads.
     pub fn parse(text: &str) -> Result<Self, String> {
         let mut size = None;
         let mut ambiguous_wide = false;
@@ -88,7 +102,7 @@ impl Case {
             rows,
             ambiguous_wide,
             scrollback,
-            input: unescape(&text[consumed..])?,
+            steps: parse_steps(&text[consumed..])?,
         })
     }
 
@@ -99,18 +113,37 @@ impl Case {
         if let Some(limit) = self.scrollback {
             term.screen_mut().set_scrollback_limit(limit);
         }
-        term.advance(&self.input);
+        for step in &self.steps {
+            match step {
+                Step::Output(bytes) => term.advance(bytes),
+                Step::Resize { cols, rows } => term.resize(*cols, *rows),
+            }
+        }
         term
     }
 }
 
-/// Turn the escape notation of a case file into bytes.
+/// Read up to the closing brace of `\u{...}` or `\R{...}`.
+fn braced(chars: &mut std::str::Chars<'_>) -> Result<String, String> {
+    let mut inside = String::new();
+    for c in chars {
+        if c == '}' {
+            return Ok(inside);
+        }
+        inside.push(c);
+    }
+    Err(format!("no closing brace after {{{inside}"))
+}
+
+/// Turn the input section of a case file into steps.
 ///
 /// Line breaks in the file are ignored, so input can be laid out freely.
 /// Everything else is literal UTF-8 except these escapes: `\e` (ESC), `\n`,
-/// `\r`, `\t`, `\a` (BEL), `\b` (BS), `\\`, `\xHH` (one byte) and `\u{HEX}`
-/// (one character).
-pub fn unescape(text: &str) -> Result<Vec<u8>, String> {
+/// `\r`, `\t`, `\a` (BEL), `\b` (BS), `\\`, `\xHH` (one byte), `\u{HEX}`
+/// (one character) and `\R{COLSxROWS}`, which is not output at all but a
+/// resize of the window at that point.
+pub fn parse_steps(text: &str) -> Result<Vec<Step>, String> {
+    let mut steps = Vec::new();
     let mut out = Vec::with_capacity(text.len());
     let mut chars = text.chars();
     while let Some(c) = chars.next() {
@@ -136,12 +169,29 @@ pub fn unescape(text: &str) -> Result<Vec<u8>, String> {
                     if chars.next() != Some('{') {
                         return Err("bad escape: \\u must be followed by {".to_owned());
                     }
-                    let digits: String = chars.by_ref().take_while(|&c| c != '}').collect();
+                    let digits = braced(&mut chars)?;
                     let c = u32::from_str_radix(&digits, 16)
                         .ok()
                         .and_then(char::from_u32)
                         .ok_or_else(|| format!("bad escape \\u{{{digits}}}"))?;
                     out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+                }
+                Some('R') => {
+                    if chars.next() != Some('{') {
+                        return Err("bad resize: \\R must be followed by {".to_owned());
+                    }
+                    let size = braced(&mut chars)?;
+                    let parsed = size.split_once('x').and_then(|(cols, rows)| {
+                        Some((cols.parse::<usize>().ok()?, rows.parse::<usize>().ok()?))
+                    });
+                    let Some((cols, rows)) = parsed.filter(|&(cols, rows)| cols > 0 && rows > 0)
+                    else {
+                        return Err(format!("bad resize \\R{{{size}}}, expected COLSxROWS"));
+                    };
+                    if !out.is_empty() {
+                        steps.push(Step::Output(std::mem::take(&mut out)));
+                    }
+                    steps.push(Step::Resize { cols, rows });
                 }
                 Some(other) => return Err(format!("unknown escape \\{other}")),
                 None => return Err("input ends in the middle of an escape".to_owned()),
@@ -149,7 +199,23 @@ pub fn unescape(text: &str) -> Result<Vec<u8>, String> {
             other => out.extend_from_slice(other.encode_utf8(&mut [0; 4]).as_bytes()),
         }
     }
-    Ok(out)
+    if !out.is_empty() {
+        steps.push(Step::Output(out));
+    }
+    Ok(steps)
+}
+
+/// Turn escape notation into bytes. Like [`parse_steps`], for input that
+/// must not contain a resize.
+pub fn unescape(text: &str) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    for step in parse_steps(text)? {
+        match step {
+            Step::Output(mut output) => bytes.append(&mut output),
+            Step::Resize { .. } => return Err("a resize is not allowed here".to_owned()),
+        }
+    }
+    Ok(bytes)
 }
 
 fn color(color: Color) -> String {
@@ -408,7 +474,7 @@ pub fn snapshot(term: &Terminal) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Case, snapshot, unescape};
+    use super::{Case, Step, parse_steps, snapshot, unescape};
 
     #[test]
     fn unescape_handles_every_escape() {
@@ -445,7 +511,26 @@ mod tests {
         assert_eq!((case.cols, case.rows), (12, 3));
         assert!(case.ambiguous_wide);
         assert_eq!(case.scrollback, Some(5));
-        assert_eq!(case.input, b"hi\n");
+        assert_eq!(case.steps, [Step::Output(b"hi\n".to_vec())]);
+    }
+
+    #[test]
+    fn resizes_split_the_output_into_steps() {
+        assert_eq!(
+            parse_steps(r"ab\R{20x5}cd\R{3x1}").unwrap(),
+            [
+                Step::Output(b"ab".to_vec()),
+                Step::Resize { cols: 20, rows: 5 },
+                Step::Output(b"cd".to_vec()),
+                Step::Resize { cols: 3, rows: 1 },
+            ]
+        );
+        for bad in [r"\R20x5", r"\R{20}", r"\R{0x5}", r"\R{axb}", r"\R{20x5"] {
+            assert!(parse_steps(bad).is_err(), "{bad:?} should be rejected");
+        }
+        assert!(unescape(r"ab\R{20x5}").is_err());
+        // An escape that never closes its brace is an error, not "to the end".
+        assert!(unescape(r"\u{41").is_err());
     }
 
     #[test]

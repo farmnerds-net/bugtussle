@@ -1,0 +1,4 @@
+# The alternate screen is cut, not reflowed; the primary reflows underneath and its cursor comes back.
+size 10x3
+---
+primary text\e[?1049h\e[Hfull-screen\r\napp\R{6x3}\e[?1049l<

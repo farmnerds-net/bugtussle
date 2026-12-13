@@ -1,0 +1,4 @@
+# Narrowing re-wraps long lines; the cursor stays on its character.
+size 20x4
+---
+hello wide world\r\nshort\e[1;7H\R{6x4}

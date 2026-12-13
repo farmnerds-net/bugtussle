@@ -27,6 +27,12 @@ impl Terminal {
         self.parser.advance(&mut self.screen, bytes);
     }
 
+    /// Change the size of the screen, reflowing its text. See
+    /// [`Screen::resize`].
+    pub fn resize(&mut self, cols: usize, rows: usize) {
+        self.screen.resize(cols, rows);
+    }
+
     /// The screen.
     pub fn screen(&self) -> &Screen {
         &self.screen

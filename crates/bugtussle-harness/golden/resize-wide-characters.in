@@ -1,0 +1,4 @@
+# Wide characters are never split; the padding where one did not fit is not text.
+size 8x4
+---
+a日本語b\R{3x4}\R{5x4}

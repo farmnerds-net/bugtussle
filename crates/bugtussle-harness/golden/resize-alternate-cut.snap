@@ -1,0 +1,10 @@
+size 6x2
+cursor 1,5
+pen default
+region 0-1
+modes default
+tabs none
+screen alternate
+--- screen
+|abcdef|
+|second|

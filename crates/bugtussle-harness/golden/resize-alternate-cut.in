@@ -1,0 +1,4 @@
+# While the alternate screen is showing, a resize cuts its rows and clamps its cursor.
+size 10x4
+---
+\e[?1049h\e[Habcdefghij\r\nsecond row\e[4;10Hz\R{6x2}
