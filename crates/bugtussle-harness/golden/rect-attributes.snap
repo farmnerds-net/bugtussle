@@ -1,0 +1,17 @@
+size 8x3
+cursor 2,6
+pen default
+region 0-2
+modes default
+tabs none
+--- screen
+|abcdefgh|
+|ijklmnop|
+|qrstuv  |
+--- styles
+0: 1-2 inverse
+1: 1 inverse
+1: 2 bold inverse
+1: 3-7 bold
+2: 0-2 bold
+2: 6-7 underline

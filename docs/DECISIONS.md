@@ -4,6 +4,40 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T2, attribute rectangles, SGR report)
+
+- **XTREPORTSGR (`CSI Pt;Pl;Pb;Pr # |`) is answered without asking.**
+  It reports the rendition the cells of a rectangle share, as SGR
+  parameters. Unlike the checksum report it says nothing about what is
+  written in the cells, and its reply is digits, `;`, `:` and `m`, which
+  cannot carry text into a shell. xterm does not gate it either, by
+  permission or by level. A rectangle that is none reports a reset, as in
+  xterm.
+- **Double underline is reported as 21**, in XTREPORTSGR and in the SGR
+  status string (DECRQSS), which until now said `4:2`. xterm writes 21
+  in both, esctest2 looks for 21, and two reports of one thing should
+  agree. No test or golden screen depended on the old form. The kinds of
+  underline xterm does not have (curly, dotted, dashed) keep `4:3` to
+  `4:5`, the only form they have. An underline counts as shared only
+  between cells with the same kind.
+- **DECCARA and DECRARA follow xterm's `ScrnMarkRectangle`.** The
+  attributes are bold, underline, blink, inverse and invisible; 0 means
+  the first four (xterm's "SGR mask"), not all five. DECCARA also takes
+  22, 24, 25, 27 and 28 to clear; DECRARA only toggles. With no
+  attribute given nothing changes: xterm does not read a missing
+  parameter as 0 here, and skips an empty place in the list.
+- **Stream or rectangle (DECSACE).** As a stream, the default, the first
+  line is changed from the left number, the last up to the right number
+  and lines between whole, along the lines of the screen even in origin
+  mode; cells nothing was written to are skipped. As a rectangle those
+  cells become blanks first, even when no attribute is given. All of it
+  is xterm's. A last column left of the first is refused in both modes,
+  because xterm checks the numbers as a rectangle before reading them as
+  a stream.
+- **Underline and the kinds xterm lacks:** setting underline leaves a
+  cell that is already underlined some way as it is; clearing or toggling
+  removes any kind.
+
 ## 2026-12-13 (T2, rectangle operations)
 
 - **In origin mode a rectangle is the margins' business entirely.** Its
