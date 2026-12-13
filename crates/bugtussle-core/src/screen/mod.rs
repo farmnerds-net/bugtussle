@@ -171,6 +171,9 @@ pub struct Screen {
     /// The previous event was a printed character, so the next one may join
     /// its grapheme cluster.
     joinable: bool,
+    /// Where the last printed character was written. Meaningful only while
+    /// `joinable` is set.
+    last_put: Option<(usize, usize)>,
     ambiguous_wide: bool,
 
     scrollback: VecDeque<Row>,
@@ -215,6 +218,7 @@ impl Screen {
             active_charset: 0,
             last_printed: None,
             joinable: false,
+            last_put: None,
             ambiguous_wide: false,
             scrollback: VecDeque::new(),
             scrollback_limit: DEFAULT_SCROLLBACK_LINES,
@@ -595,10 +599,16 @@ impl Screen {
     }
 
     fn set_scroll_region(&mut self, top: usize, bottom: usize) {
-        // Parameters count from 1; 0 means "default".
+        // Parameters count from 1; 0 means "default". A bottom margin below
+        // the screen means the last row, as in xterm (esctest2,
+        // DECSTBM_MaxSizeOfRegionIsPageSize).
         let top = top.max(1);
-        let bottom = if bottom == 0 { self.rows } else { bottom };
-        if top < bottom && bottom <= self.rows {
+        let bottom = if bottom == 0 || bottom > self.rows {
+            self.rows
+        } else {
+            bottom
+        };
+        if top < bottom {
             self.top = top - 1;
             self.bottom = bottom - 1;
             self.move_to(0, 0);
@@ -769,9 +779,14 @@ impl Screen {
         }
     }
 
-    /// The cell holding the character before the cursor: the one a combining
-    /// character attaches to.
+    /// The cell a combining character attaches to: the one just printed,
+    /// or, after anything else has happened, the one before the cursor.
     fn previous_cell(&self) -> Option<(usize, usize)> {
+        if self.joinable && self.last_put.is_some() {
+            // Not always the cell left of the cursor: with autowrap off the
+            // cursor stays on the last column after printing there.
+            return self.last_put;
+        }
         let row = self.cursor.row;
         let mut col = if self.cursor.pending_wrap {
             self.cursor.col
@@ -908,6 +923,7 @@ impl Screen {
         if self.modes.insert {
             self.insert_blanks(width);
         }
+        self.last_put = Some((row, col));
         let pen = self.pen;
         let line = &mut self.grid[row];
         if width == 2 {

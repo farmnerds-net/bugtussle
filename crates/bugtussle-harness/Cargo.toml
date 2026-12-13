@@ -14,3 +14,7 @@ workspace = true
 
 [dependencies]
 bugtussle-core = { path = "../bugtussle-core" }
+
+[dev-dependencies]
+alacritty_terminal = "0.26.0"
+proptest = "1.12.0"

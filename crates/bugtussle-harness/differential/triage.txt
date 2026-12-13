@@ -1,0 +1,67 @@
+# Disagreements between BugTussle's core and alacritty_terminal 0.26.0 on the
+# golden corpus, each triaged. See tests/differential.rs.
+#
+# Format: case | verdict | reason
+#
+#   theirs      Alacritty differs from xterm, the reference. The reason says
+#               what xterm does and where Alacritty's code differs.
+#   deliberate  BugTussle differs on purpose; the reason points at the
+#               decision.
+#
+# A disagreement that is a bug of ours is fixed, not listed.
+#
+# Where the evidence comes from:
+#
+#   esctest2   The conformance suite the spec names, read (not yet run) for
+#              what xterm is expected to do. It runs for real at T2.
+#   Ghostty    Ghostty's VT documentation, whose pages record behaviour
+#              audited against xterm, with validation cases.
+#   source     alacritty_terminal 0.26.0's own code, read in the cargo
+#              registry.
+#
+# None of the xterm behaviour below has been observed on a running xterm
+# from this project yet. T2 is the independent check on every line here.
+
+# --- Golden corpus ----------------------------------------------------------
+
+alignment-test | theirs | DECALN homes the cursor and resets the margins as well as filling the screen (esctest2: DECALN_MovesCursorHome, DECALN_ClearsMargins). Alacritty's decaln() only fills (source), so its cursor stays where it was.
+
+alternate-screen-47 | theirs | xterm switches to the alternate screen on mode 47. Alacritty implements only 1049 and ignores 47, so it stays on the primary screen.
+
+cluster-emoji | deliberate | BugTussle keeps an emoji ZWJ sequence, and an emoji with a skin tone, in one two-cell cluster (docs/DECISIONS.md, screen model). Alacritty gives each code point its own cells, so the line runs longer and wraps.
+
+cluster-variation-selectors | deliberate | BugTussle makes a text-style character two cells wide when VS16 follows it (docs/DECISIONS.md, screen model). Alacritty leaves it one cell wide, so the cursor ends a column to the left.
+
+erase-display | theirs | ED 1 erases from the top of the screen through the cursor (esctest2: ED_1, ED_1_WithScrollRegion). Alacritty clears the lines above only when the cursor is below line 1 (`if cursor.line > 1` in clear_screen, source), so with the cursor on the second line the first line survives.
+
+tabs | theirs | CBT with no tab stop to the left moves to the first column (esctest2: CBT_StopsAtLeftEdge). Alacritty's move_backward_tabs leaves the cursor where it is when it finds no stop (source).
+
+wide-edit | deliberate | BugTussle never leaves half of a wide character: deleting, inserting or erasing through one blanks the other half (docs/DECISIONS.md, screen model). Alacritty keeps the surviving half. What xterm does here is to be confirmed at T2.
+
+# --- Generated streams ----------------------------------------------------
+#
+# tests/differential.rs also compares thousands of generated streams. Its
+# generator steers around the situations below, each by a rule marked with
+# the same G number in the code. A test checks that the two lists match.
+
+G1 | theirs | Alacritty keeps a pending wrap across line feed, index, tab, erasing, inserting and deleting, so the next character wraps. xterm clears it (Ghostty: EL, ECH, ICH, IL and IND each "unset the pending wrap state", with validation case EL V-2). esctest2 has no case for this; confirm on a real xterm at T2.
+
+G2 | theirs | xterm ignores a scroll region that is not at least two lines tall after its bottom is clamped to the screen (esctest2: DECSTBM_MaxSizeOfRegionIsPageSize shows the clamping). Alacritty checks validity before clamping (set_scrolling_region, source), so it accepts a region one line tall.
+
+G3 | theirs | IL and DL move the cursor to the left margin (Ghostty: "This sequence moves the cursor column to the left margin", validation case IL V-1). Alacritty leaves the column where it was.
+
+G4 | theirs | DCH deletes at most the rest of the line. Asked for more, Alacritty's delete_chars clears the last `count` cells of the row (source), which reaches back before the cursor.
+
+G5 | deliberate | BugTussle follows xterm's documented wording for 1049 literally: setting it saves the cursor and clears the alternate screen, resetting it restores the cursor, whichever screen is showing. Alacritty ignores a switch to the screen it is already on. Which xterm does for the redundant case is to be confirmed at T2.
+
+G6 | theirs | CUU and CUD stop at the scroll region's edges when they start inside it (esctest2: CUU_StopsAtTopMarginInScrollRegion, CUD_StopsAtBottomMarginInScrollRegion). Alacritty's move_up and move_down go straight through (source).
+
+G7 | theirs | Setting or resetting origin mode moves the cursor to the home position (VT510 manual, DECOM). Alacritty homes on set but not on reset (source).
+
+G8 | deliberate | The same as `wide-edit` above: BugTussle never leaves half of a wide character after erasing, inserting or deleting cells. Generated streams that print wide characters therefore do no cell editing.
+
+G9 | theirs | DECRC restores origin mode along with the cursor (esctest2: SaveRestoreCursor_ResetsOriginMode), and 1049 uses the same save and restore. Alacritty's saved cursor does not carry origin mode.
+
+G10 | theirs | CHA moves along the current row. In origin mode Alacritty's goto_col passes the absolute row to goto, which adds the scroll region's offset again (source), so the cursor jumps down.
+
+G11 | theirs | With autowrap off, printing in the last column does not arm a wrap (DEC STD 070, as quoted in esctest2's SaveRestoreCursor_Wrap). Alacritty still raises its flag there and acts on it once autowrap is back on, or after a save and restore of the cursor.

@@ -211,7 +211,7 @@ fn setting_a_scroll_region_homes_the_cursor() {
 
 #[test]
 fn invalid_scroll_regions_are_ignored() {
-    for region in ["\x1b[4;2r", "\x1b[3;3r", "\x1b[2;9r"] {
+    for region in ["\x1b[4;2r", "\x1b[3;3r", "\x1b[9;12r", "\x1b[5;9r"] {
         let t = term(5, 5, &format!("abc{region}"));
         assert_eq!(t.screen().scroll_region(), (0, 4), "{region:?}");
         assert_eq!(at(&t), (0, 3), "{region:?}");
@@ -220,6 +220,16 @@ fn invalid_scroll_regions_are_ignored() {
         term(5, 5, "\x1b[2;4r\x1b[r").screen().scroll_region(),
         (0, 4)
     );
+}
+
+#[test]
+fn a_bottom_margin_below_the_screen_means_the_last_row() {
+    // xterm clamps rather than ignores (esctest2,
+    // DECSTBM_MaxSizeOfRegionIsPageSize).
+    let t = term(5, 5, "abc\x1b[2;9r");
+    assert_eq!(t.screen().scroll_region(), (1, 4));
+    assert_eq!(at(&t), (0, 0));
+    assert_eq!(term(5, 5, "\x1b[2;65535r").screen().scroll_region(), (1, 4));
 }
 
 #[test]
@@ -501,6 +511,20 @@ fn combining_mark_after_a_full_line_joins_the_last_cell() {
     let t = term(3, 2, "abe\u{301}");
     assert_eq!(t.screen().cell(0, 2).unwrap().text(), "e\u{301}");
     assert_eq!(lines(&t), ["abe\u{301}", ""]);
+}
+
+#[test]
+fn combining_mark_joins_the_last_column_when_autowrap_is_off() {
+    // Found by the differential tests: with autowrap off the cursor stays
+    // on the last column after printing there, so the character just
+    // printed is under the cursor, not to its left.
+    let t = term(5, 1, "aaxy\x1b[?7le\u{301}");
+    assert_eq!(t.screen().cell(0, 4).unwrap().text(), "e\u{301}");
+    assert_eq!(t.screen().cell(0, 3).unwrap().text(), "y");
+    assert_eq!(lines(&t), ["aaxye\u{301}"]);
+    // The same for a visible joiner: the second half of a flag.
+    let t = term(4, 1, "ab\x1b[?7l\u{1F1FA}\u{1F1F8}");
+    assert_eq!(t.screen().cell(0, 2).unwrap().text(), "\u{1F1FA}\u{1F1F8}");
 }
 
 #[test]

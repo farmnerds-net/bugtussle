@@ -4,6 +4,52 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T1, differential tests)
+
+- **New dependencies, dev-only, in `bugtussle-harness`:** `alacritty_terminal`
+  0.26.0 (Apache-2.0), the test-only reference the spec names, and `proptest`.
+  Neither ships. `alacritty_terminal` brings no windowing or GPU crate, so the
+  no-window gate stays as it is.
+- **What is compared:** the visible text of every row, the cursor position
+  and which screen is showing. Styles and scrollback are not compared yet.
+- **Two inputs.** The golden corpus (51 comparable cases; cases with a resize
+  or the ambiguous-width setting have nothing to compare, since reflow is
+  each terminal's own design), and generated streams (3,000 per run in CI)
+  built only from sequences both terminals implement.
+- **Every disagreement is triaged in
+  `crates/bugtussle-harness/differential/triage.txt`** as `theirs` or
+  `deliberate`, with a reason and its evidence. A bug of ours is fixed, not
+  listed: the test rejects any other verdict. A listed case that starts
+  agreeing fails the test too, so the list cannot go stale.
+- **Result of the first run:** 7 golden cases and 11 kinds of generated
+  stream disagree. 13 are Alacritty differing from xterm (among them: ED 1
+  with the cursor on the second line, CBT with no tab stop, DECALN, CHA in
+  origin mode, a pending wrap kept across line feed and erasing). 5 are
+  deliberate differences of ours (grapheme clusters, VS16 width, never
+  leaving half a wide character in two forms, the redundant `?1049` case).
+- **Two bugs of ours were found and fixed:**
+  1. A scroll region whose bottom is below the screen was ignored. xterm
+     clamps it to the last row (esctest2, DECSTBM_MaxSizeOfRegionIsPageSize).
+     The test that pinned the old behaviour was changed for this reason.
+  2. With autowrap off, a combining mark printed after a character in the
+     last column joined the cell to its left. A test was written first and
+     failed; the fix remembers where the last character was written.
+- **The generator steers around triaged disagreements by rule**, each marked
+  `G1` to `G11` in both the code and the triage list; a test checks the two
+  match. After the rules, 120,000 generated streams agreed.
+- **esctest2 is now on hand for reading.** It is GPL-2.0, so nothing is
+  copied from it; it is read for what xterm is expected to do, and will be
+  run as a program at T2. Reading it confirmed several behaviours the screen
+  model had pinned on documentation alone: DECRC with nothing saved goes
+  home, DECRC restores origin mode, each screen has its own saved cursor,
+  DECALN homes the cursor, CBT stops at the left edge, CUU and CUD stop at
+  the margins. Still resting on Ghostty's xterm-audited documentation
+  rather than esctest2: which operations clear a pending wrap, and IL and
+  DL returning the cursor to the left margin.
+- **Known limit.** A triaged golden case is not compared further, so a new
+  difference inside it would go unseen by this test. The golden snapshots
+  still cover those cases.
+
 ## 2026-12-13 (T1, replies to the program)
 
 - **Replies collect in a buffer on the screen** and the host drains it with
