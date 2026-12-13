@@ -1,0 +1,18 @@
+size 8x5
+cursor 1,1
+pen default
+region 1-3 columns 1-3
+modes +origin +left-right-margins
+tabs none
+--- screen
+|abcdefgh|
+|iabcmnop|
+|qijkuvwx|
+|  ab  ab|
+|      ia|
+--- styles
+0: 0-1 bold
+1: 1-2 bold
+3: 2-3 bold
+3: 6-7 bold
+4: 7 bold

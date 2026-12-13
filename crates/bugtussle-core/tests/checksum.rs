@@ -289,17 +289,28 @@ fn in_origin_mode_the_rectangle_is_counted_from_the_margins() {
         sum(&mut term, "", "2;1;3;1"),
         negated(u32::from('D') + u32::from('E'))
     );
-    // The far edges default to the screen's, not the margins': from the
-    // margins' first cell the rectangle runs to the last row and column.
+    // The far edges default to the margins' too: in origin mode the
+    // margins are all the rectangle can reach (xterm's `getMaxRow` and
+    // `getMaxCol`), so the "F" on row 6 is not in it.
     assert_eq!(
         replies(&mut term, "\x1b[1;1*y"),
         format!(
             "\x1bP1!~{}\x1b\\",
-            negated("CDEF".chars().map(u32::from).sum())
+            negated("CDE".chars().map(u32::from).sum())
         )
     );
-    // An edge past the screen is pulled in, as without origin mode.
-    assert_eq!(sum(&mut term, "", "4;1;9;9"), negated(u32::from('F')));
+    // So do the near edges, and with every edge left out the rectangle is
+    // the margins.
+    assert_eq!(
+        replies(&mut term, "\x1b[1;1;;;;*y"),
+        format!(
+            "\x1bP1!~{}\x1b\\",
+            negated("CDE".chars().map(u32::from).sum())
+        )
+    );
+    // An edge past the margins is pulled in to them: row 4 of the margins
+    // would be row 6 of the screen, and becomes row 5.
+    assert_eq!(sum(&mut term, "", "4;1;9;9"), negated(u32::from('E')));
     // Out of origin mode the same numbers mean the screen again.
     assert_eq!(
         sum(&mut term, "\x1b[?6l", "1;1;1;1"),

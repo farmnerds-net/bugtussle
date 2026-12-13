@@ -1,0 +1,9 @@
+# DECFRA (CSI Pch;Pt;Pl;Pb;Pr $ x) fills a rectangle with a character in
+# the pen's rendition. The first fill, with a bold pen and no colour, keeps
+# the red background of the "bc" it covers; the second, with a blue pen,
+# brings its own colours. The cursor stays where it was.
+size 8x4
+---
+a\e[41mbc\e[mdefgh\r\nijklmnop\r\nqrstuvwx
+\e[1m\e[33;1;2;2;4$x
+\e[m\e[34m\e[35;3;6;4;8$x

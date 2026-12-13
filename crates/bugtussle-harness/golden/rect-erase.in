@@ -1,0 +1,10 @@
+# DECERA (CSI Pt;Pl;Pb;Pr $ z) erases a rectangle, protected characters
+# included, to the pen's background. DECSERA (CSI Pt;Pl;Pb;Pr $ {) turns
+# what is not protected into spaces and leaves the rendition: of the bold
+# "ijkl" on the second line, protected "ij" stays and "kl" becomes bold
+# spaces.
+size 8x4
+---
+\e[1"qab\e[0"qcdefgh\r\n\e[1m\e[1"qij\e[0"qkl\e[mmnop\r\nqrstuvwx
+\e[42m\e[1;1;1;4$z\e[m
+\e[2;1;2;6${

@@ -4,6 +4,46 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T2, rectangle operations)
+
+- **In origin mode a rectangle is the margins' business entirely.** Its
+  numbers count from the top and left margins and none of its edges can
+  pass a margin; an edge left out is that margin. This is xterm, and it
+  corrects the checksum report, which let the far edges run to the edge
+  of the screen. One thing is not xterm's: it adds the margin offset
+  twice to a top or left edge that was left out, which looks like an
+  oversight; here an edge left out is the margin.
+- **DECFRA fills with the pen's rendition, protection included, and
+  xterm's rule for colours:** if the pen has a foreground or background
+  colour the cells get the pen's pair, otherwise they keep their own.
+  The character may be printable ASCII, Latin-1 from 160, or any other
+  character one cell wide. xterm also accepts two-cell characters and
+  puts one in each cell; those are refused, with controls and combining
+  marks. No character, or 0, is a space.
+- **DECERA erases as ED erases**: the cells become unwritten, plain, in
+  the pen's background, protected or not. xterm instead writes spaces in
+  the pen's rendition and keeps each cell's colours when the pen has
+  none, so an erased rectangle can stay red. No DEC terminal does that
+  (the manuals have DECERA remove the attributes), and a second kind of
+  "erased" would be one more thing for the renderer, selection and reflow
+  to tell apart.
+- **DECSERA turns unprotected characters into spaces and leaves their
+  rendition**, as the manuals say and xterm does. It looks only for DEC
+  protection: with the ISO marks in use it spares nothing, which is
+  xterm's behaviour and what esctest2 tests.
+- **DECCRA reads the whole source, then writes**, so overlapping copies
+  work. Page numbers are ignored: there is one page. What would land
+  past the screen, or in origin mode past the margins, is dropped.
+- **A wide character cut by a rectangle's edge is blanked whole**, both
+  halves, in the fill, the selective erase and at the destination of a
+  copy; half of one at the edge of a copy's source arrives as a blank.
+  xterm does the first three and leaves an orphan half in some copies.
+- **DECSACE keeps 0, 1 or 2** and ignores other values (xterm stores
+  whatever it is sent). It survives a soft reset and not a full one, as
+  in xterm. DECCARA and DECRARA, which use it, come next.
+- **None of these needs permission.** They write to the screen the
+  program already owns and report nothing.
+
 ## 2026-12-13 (T2, protected characters)
 
 - **Two ways to protect characters, one mark, as in xterm.** DECSCA

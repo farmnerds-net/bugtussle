@@ -1,0 +1,16 @@
+size 8x4
+cursor 2,7 pending-wrap
+pen default
+region 0-3
+modes default
+tabs none
+protection dec
+--- screen
+|    efgh|
+|ij    op|
+|qrstuvwx|
+|        |
+--- styles
+0: 0-3 bg=2
+1: 0-1 bold protected
+1: 2-3 bold

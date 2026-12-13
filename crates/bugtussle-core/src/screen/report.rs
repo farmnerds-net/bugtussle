@@ -262,6 +262,7 @@ impl Screen {
                 let protecting = self.protection == Protection::Dec && self.pen.protected;
                 Some(format!("{}\"q", u8::from(protecting)))
             }
+            b"*x" => Some(format!("{}*x", self.attribute_change_extent)),
             b"t" => Some(format!("{}t", self.rows)),
             b"*|" => Some(format!("{}*|", self.rows)),
             // DECSASD and DECSSDT: the main display is the active one and

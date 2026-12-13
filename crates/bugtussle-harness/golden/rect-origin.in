@@ -1,0 +1,9 @@
+# In origin mode a rectangle counts from the margins and cannot reach past
+# them: the fill asks for rows 2-9 and columns 2-9 of margins three rows
+# by four columns. The checksum request with no rectangle then covers the
+# margins and nothing else.
+size 8x5
+checksum reports
+---
+abcdefgh\r\nijklmnop\r\nqrstuvwx\r\nyz012345
+\e[?69h\e[3;6s\e[2;4r\e[?6h\e[33;2;2;9;9$x\e[1;1;;;;*y
