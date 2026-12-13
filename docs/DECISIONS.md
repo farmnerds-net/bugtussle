@@ -4,6 +4,20 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (release workflow and drafts)
+
+- **A draft release is published, a published one is left alone.** When a
+  tag is deleted GitHub keeps its release as a draft. The workflow used to
+  find that draft, attach the new builds and leave it a draft, which is what
+  happened to `v0.0.0` when its tag moved. Now a draft found for the tag is
+  published and, for a milestone tag, given the milestone report as notes,
+  because its old notes described the old commit. A release that is already
+  published keeps its title and notes: those may have been edited by hand.
+- **The logic lives in `scripts/release-create.sh`** so it can be tested.
+  The workflow itself only runs on a tag push, which the agent cannot do;
+  the script is run in CI against a stand-in for `gh` that records what it
+  was asked.
+
 ## 2026-12-13 (T2, the Unix pseudo-terminal)
 
 - **System calls come from `rustix`, the rest is ours.** The spec says to

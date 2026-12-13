@@ -78,3 +78,5 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
       - name: Core purity and no-window gate
         run: scripts/check-deps.sh
+      - name: Release script
+        run: scripts/tests/release-create.test.sh

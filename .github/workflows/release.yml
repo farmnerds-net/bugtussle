@@ -23,13 +23,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Create the release
-        run: |
-          flags=()
-          case "$TAG" in v0.*|*-*) flags+=(--prerelease) ;; esac
-          notes="docs/reports/T$(echo "$TAG" | sed -nE 's/^v0\.([0-9]+)\.0$/\1/p').md"
-          if [ -f "$notes" ]; then flags+=(--notes-file "$notes"); else flags+=(--generate-notes); fi
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "BugTussle $TAG" "${flags[@]}"
+      - name: Create the release, or publish the draft a moved tag left behind
+        run: scripts/release-create.sh
 
   build:
     name: build (${{ matrix.os }})
