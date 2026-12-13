@@ -1,0 +1,4 @@
+# OSC 4 sets palette entries in index;colour pairs and answers "?" with the current colour, 16 bits a channel, ending the way the question ended.
+size 12x2
+---
+\e[31mred\e]4;1;#0000ff;200;rgb:1/2/3\a\e]4;1;?;200;?;2;?\a\e]4;16;?\e\\

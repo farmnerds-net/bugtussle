@@ -1,0 +1,13 @@
+size 12x2
+cursor 0,3
+pen fg=1
+region 0-1
+modes default
+tabs 8
+colors 1=#0000ff 200=#112233
+replies \e]4;1;rgb:0000/0000/ffff\x07\e]4;200;rgb:1111/2222/3333\x07\e]4;2;rgb:9898/9797/1a1a\x07\e]4;16;rgb:0000/0000/0000\e\\
+--- screen
+|red         |
+|            |
+--- styles
+0: 0-2 fg=1

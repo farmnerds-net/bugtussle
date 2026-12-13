@@ -113,7 +113,7 @@ impl Screen {
         std::mem::take(&mut self.replies)
     }
 
-    fn reply(&mut self, text: &str) {
+    pub(super) fn reply(&mut self, text: &str) {
         if self.replies.len() + text.len() <= MAX_PENDING_REPLY_BYTES {
             self.replies.extend_from_slice(text.as_bytes());
         }

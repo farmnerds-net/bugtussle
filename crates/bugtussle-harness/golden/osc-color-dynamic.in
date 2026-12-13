@@ -1,0 +1,4 @@
+# OSC 10 sets the default foreground, and further values set the background and the cursor; colours 13 to 19 are accepted and ignored.
+size 12x2
+---
+\e]10;#111111;#222222;#333333;#444444\e\\\e]11;?;?\e\\\e]13;?\a\e]10;?\a

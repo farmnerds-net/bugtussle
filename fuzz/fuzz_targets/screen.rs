@@ -13,6 +13,7 @@
 #![no_main]
 
 use bugtussle_core::Terminal;
+use bugtussle_core::parser::{Params, Parser, Perform};
 use bugtussle_core::screen::MAX_PENDING_REPLY_BYTES;
 use libfuzzer_sys::fuzz_target;
 
@@ -24,6 +25,67 @@ fn check(term: &Terminal, what: &str) {
         panic!("after {what}: {problem}");
     }
     assert!(term.screen().replies().len() <= MAX_PENDING_REPLY_BYTES);
+}
+
+/// Checks that the replies are whole control sequences and nothing else.
+/// Replies are written to the program's input, so anything that is not a
+/// sequence would arrive as typed text.
+#[derive(Default)]
+struct ReplyChecker {
+    in_string: bool,
+}
+
+fn printable(byte: u8) -> bool {
+    (0x20..0x7F).contains(&byte)
+}
+
+impl Perform for ReplyChecker {
+    fn print(&mut self, c: char) {
+        panic!("a reply contains the text {c:?}");
+    }
+
+    fn execute(&mut self, byte: u8) {
+        panic!("a reply contains the control character {byte:#04x}");
+    }
+
+    fn esc_dispatch(&mut self, intermediates: &[u8], _ignore: bool, byte: u8) {
+        // The only escape sequence in a reply is the string terminator.
+        assert!(intermediates.is_empty() && byte == b'\\' && !self.in_string);
+    }
+
+    fn csi_dispatch(&mut self, _params: &Params, _intermediates: &[u8], ignore: bool, _action: u8) {
+        assert!(!ignore && !self.in_string);
+    }
+
+    fn osc_dispatch(&mut self, data: &[u8], _bell_terminated: bool) {
+        // An OSC reply ends the way its question did, so it may end in BEL.
+        // The parser has already taken the terminator off; what is left
+        // must be plain text.
+        assert!(!self.in_string && data.iter().copied().all(printable));
+    }
+
+    fn hook(&mut self, _params: &Params, _intermediates: &[u8], ignore: bool, _action: u8) {
+        assert!(!ignore && !self.in_string);
+        self.in_string = true;
+    }
+
+    fn put(&mut self, byte: u8) {
+        assert!(self.in_string && printable(byte));
+    }
+
+    fn unhook(&mut self) {
+        self.in_string = false;
+    }
+}
+
+fn check_replies(replies: &[u8]) {
+    let mut parser = Parser::new();
+    let mut checker = ReplyChecker::default();
+    parser.advance(&mut checker, replies);
+    assert!(
+        parser.is_ground() && !checker.in_string,
+        "a reply was cut short"
+    );
 }
 
 fuzz_target!(|data: &[u8]| {
@@ -57,12 +119,7 @@ fuzz_target!(|data: &[u8]| {
                 rest = tail;
             }
             [0xFE, tail @ ..] => {
-                let replies = term.take_replies();
-                assert!(
-                    replies
-                        .iter()
-                        .all(|&b| b == 0x1B || (0x20..0x7F).contains(&b))
-                );
+                check_replies(&term.take_replies());
                 rest = tail;
             }
             // A resize command cut short by the end of the input.
@@ -71,4 +128,5 @@ fuzz_target!(|data: &[u8]| {
         }
     }
     check(&term, "the whole script");
+    check_replies(term.screen().replies());
 });

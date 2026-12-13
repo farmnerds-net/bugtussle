@@ -4,6 +4,53 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T1, OSC colours)
+
+- **The core owns the palette.** `Screen::palette()` holds the theme and, on
+  top of it, the changes programs make with OSC 4 and OSC 10 to 12. Cells
+  keep the colour the program gave (default, an index, or 24-bit), so
+  changing a palette entry changes every cell that uses it, as in xterm.
+  The application sets the theme with `Screen::set_theme`; program changes
+  survive a theme change until the program resets them.
+- **Default theme: Gruvbox Dark, the spec's exact colours**, for entries 0 to
+  15 and the foreground, background and cursor. Entries 16 to 231 are
+  xterm's 6 by 6 by 6 cube and 232 to 255 its 24 greys.
+- **Two colour forms are accepted: `rgb:R/G/B` and `#RGB`** (one to four hex
+  digits a channel). They differ on short values, as X11 documents:
+  `rgb:f/f/f` is white, `#fff` is `f0f0f0`. esctest2's `ChangeColor_Hash3`
+  expects exactly that. Colour names, `rgbi:` and the CIE forms are not
+  accepted. esctest2 has cases for `rgbi:` and CIE whose expected values
+  come from one X server's colour calibration (half-intensity grey is
+  `c1c1/bbbb/bbbb`); those cases will be listed as deliberate differences
+  when esctest2 runs in T2.
+- **A question is answered at 16 bits a channel, ending the way the question
+  ended** (BEL or `ESC \`), which is what xterm does and what esctest2
+  reads.
+- **OSC 10 with several values sets successive colours**: foreground, then
+  background, then cursor (esctest2 `ChangeDynamicColor_Multiple`). xterm
+  numbers ten such colours, 10 to 19. BugTussle has the first three; the
+  pointer, Tektronix and highlight colours are accepted and ignored, set or
+  asked.
+- **Assumption: a full reset (`ESC c`) keeps colour changes.** No document
+  at hand says what xterm does. The evidence: xterm's own terminfo entry
+  sends OSC 104 after `ESC c`, which it would not need if the reset did it,
+  and `alacritty_terminal` 0.26.0's reset leaves colours alone (read in its
+  source). To confirm on a real xterm in T2.
+- **A test's expectation changed, with this reason.** The reply property
+  test and the `screen` fuzz target both required replies to contain only
+  ESC and printable ASCII. That was a stand-in for the real rule, that a
+  reply is never text typed into the shell, and it is wrong now: an OSC
+  reply to a question that ended in BEL ends in BEL. Both now parse the
+  replies and require whole control sequences and nothing else, which is
+  the real rule and a stricter check than before. The fuzzer found the
+  stale assertion within seconds of the colour code landing; the saved
+  input passes with the new check, and a planted bug (a reply with no
+  terminator) fails it.
+- **Golden snapshots gained a `colors` line**, present only when a program
+  has changed a colour. No existing snapshot changed.
+- **Not done here, needed by the renderer in T3:** a signal that the palette
+  changed, so cells drawn with an indexed colour are redrawn.
+
 ## 2026-12-13 (CI)
 
 - **`actions/cache` moved from `v4` to v6.1.0, pinned by commit SHA.** The

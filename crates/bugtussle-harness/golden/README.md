@@ -53,6 +53,7 @@ tabs none                   columns with a tab stop
 title "t"                   only when a title is set
 bells 1                     only when the bell has rung
 cursor-style 2              only when DECSCUSR set a cursor shape
+colors 1=#0000ff bg=#101010 only when a program changed colours: index, fg, bg or cursor
 replies \e[0n               only when the terminal owes the program replies
 --- scrollback (1)          only when lines have scrolled off
 |old   |

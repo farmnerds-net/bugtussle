@@ -1,0 +1,4 @@
+# A full reset (ESC c) clears the screen but leaves colours a program changed; xterm's own terminfo entry sends OSC 104 after it for that.
+size 12x2
+---
+text\e]4;1;#0000ff\a\e]11;#101010\a\ec\e]4;1;?\a

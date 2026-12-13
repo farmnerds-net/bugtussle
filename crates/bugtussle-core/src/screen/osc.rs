@@ -1,0 +1,120 @@
+//! Operating system commands: the `OSC` sequences.
+//!
+//! An OSC string is a number, then `;`, then text whose meaning depends on
+//! the number. The reference is xterm's "Operating System Commands" list.
+
+use super::palette::{Dynamic, Rgb};
+use super::{MAX_TITLE_BYTES, Screen};
+
+/// The first dynamic colour's OSC number, and the last one xterm defines.
+/// BugTussle has colours for 10, 11 and 12; the rest are accepted and
+/// ignored.
+const DYNAMIC_FIRST: u32 = 10;
+const DYNAMIC_LAST: u32 = 19;
+
+/// A decimal number with nothing else around it. No sign, no spaces, and
+/// short enough that it cannot overflow.
+fn number(text: &[u8]) -> Option<u32> {
+    if text.is_empty() || text.len() > 6 || !text.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    Some(
+        text.iter()
+            .fold(0, |n, &digit| n * 10 + u32::from(digit - b'0')),
+    )
+}
+
+impl Screen {
+    /// Act on one OSC string. `bell_terminated` says which of the two
+    /// terminators ended it; a reply ends the same way as the question, as
+    /// xterm's does.
+    pub(super) fn osc(&mut self, data: &[u8], bell_terminated: bool) {
+        let (command, rest) = match data.iter().position(|&byte| byte == b';') {
+            Some(index) => (&data[..index], &data[index + 1..]),
+            None => (data, &[][..]),
+        };
+        let Some(command) = number(command) else {
+            return;
+        };
+        let terminator = if bell_terminated { "\x07" } else { "\x1b\\" };
+        match command {
+            0 | 2 => self.set_title(rest),
+            4 => self.osc_colors(rest, terminator),
+            DYNAMIC_FIRST..=DYNAMIC_LAST => self.osc_dynamic_colors(command, rest, terminator),
+            104 => self.osc_reset_colors(rest),
+            110..=119 => {
+                if let Some(which) = Dynamic::from_code(command - 100) {
+                    self.palette.set_dynamic(which, None);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn set_title(&mut self, text: &[u8]) {
+        let mut title = String::from_utf8_lossy(text).into_owned();
+        // A title is shown in window chrome, so control characters have no
+        // business in it.
+        title.retain(|c| !c.is_control());
+        let mut end = title.len().min(MAX_TITLE_BYTES);
+        while !title.is_char_boundary(end) {
+            end -= 1;
+        }
+        title.truncate(end);
+        self.title = title;
+    }
+
+    /// OSC 4: `index ; colour` pairs. A colour of `?` asks what the entry
+    /// currently is; the answer has the same shape as the request.
+    fn osc_colors(&mut self, text: &[u8], terminator: &str) {
+        let mut parts = text.split(|&byte| byte == b';');
+        while let (Some(index), Some(spec)) = (parts.next(), parts.next()) {
+            // A pair that makes no sense is skipped; the pairs after it
+            // still count.
+            let Some(index) = number(index).and_then(|n| u8::try_from(n).ok()) else {
+                continue;
+            };
+            if spec == b"?" {
+                let mut reply = format!("\x1b]4;{index};");
+                self.palette.color(index).push_spec(&mut reply);
+                reply.push_str(terminator);
+                self.reply(&reply);
+            } else if let Some(color) = Rgb::parse(spec) {
+                self.palette.set_color(index, Some(color));
+            }
+        }
+    }
+
+    /// OSC 10 to 19: the colours that are not in the indexed palette. The
+    /// first value is for the colour the command names, the second for the
+    /// next colour, and so on, so `OSC 10 ; fg ; bg` sets two colours.
+    fn osc_dynamic_colors(&mut self, first: u32, text: &[u8], terminator: &str) {
+        for (code, spec) in (first..=DYNAMIC_LAST).zip(text.split(|&byte| byte == b';')) {
+            let Some(which) = Dynamic::from_code(code) else {
+                continue;
+            };
+            if spec == b"?" {
+                let mut reply = format!("\x1b]{code};");
+                self.palette.dynamic(which).push_spec(&mut reply);
+                reply.push_str(terminator);
+                self.reply(&reply);
+            } else if let Some(color) = Rgb::parse(spec) {
+                self.palette.set_dynamic(which, Some(color));
+            }
+        }
+    }
+
+    /// OSC 104: put the listed palette entries back to the theme's colours,
+    /// or every entry when none is listed.
+    fn osc_reset_colors(&mut self, text: &[u8]) {
+        if text.is_empty() {
+            self.palette.reset_colors();
+            return;
+        }
+        for index in text.split(|&byte| byte == b';') {
+            if let Some(index) = number(index).and_then(|n| u8::try_from(n).ok()) {
+                self.palette.set_color(index, None);
+            }
+        }
+    }
+}

@@ -12,7 +12,7 @@
 use std::fmt::Write as _;
 
 use bugtussle_core::Terminal;
-use bugtussle_core::screen::{CellKind, Color, Modes, Row, Style, Underline};
+use bugtussle_core::screen::{CellKind, Color, Modes, Rgb, Row, Screen, Style, Underline};
 
 /// One golden case: a screen and the bytes to feed it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -409,6 +409,30 @@ fn push_clusters(out: &mut String, label: &str, row: &Row) {
     }
 }
 
+/// The colours a program has changed from the theme's, as
+/// `index=#rrggbb`, then `fg=`, `bg=` and `cursor=`.
+fn changed_colors(screen: &Screen) -> String {
+    let palette = screen.palette();
+    let theme = palette.theme();
+    let mut parts = Vec::new();
+    let mut push = |name: &str, now: Rgb, themed: Rgb| {
+        if now != themed {
+            parts.push(format!("{name}=#{:02x}{:02x}{:02x}", now.r, now.g, now.b));
+        }
+    };
+    for index in 0..=255u8 {
+        push(
+            &index.to_string(),
+            palette.color(index),
+            theme.indexed(index),
+        );
+    }
+    push("fg", palette.foreground(), theme.foreground);
+    push("bg", palette.background(), theme.background);
+    push("cursor", palette.cursor(), theme.cursor);
+    parts.join(" ")
+}
+
 /// Render everything the screen model knows as reviewable text.
 pub fn snapshot(term: &Terminal) -> String {
     let screen = term.screen();
@@ -452,6 +476,10 @@ pub fn snapshot(term: &Terminal) -> String {
     }
     if screen.cursor_style() != 0 {
         let _ = writeln!(out, "cursor-style {}", screen.cursor_style());
+    }
+    let colors = changed_colors(screen);
+    if !colors.is_empty() {
+        let _ = writeln!(out, "colors {colors}");
     }
     if !screen.replies().is_empty() {
         let _ = writeln!(out, "replies {}", escape(screen.replies()));
