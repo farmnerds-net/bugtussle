@@ -4,6 +4,15 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (CI)
+
+- **`actions/cache` moved from `v4` to v6.1.0, pinned by commit SHA.** The
+  benchmark job's first run carried a warning that `actions/cache@v4`
+  targets Node.js 20, which GitHub's runners have deprecated and now force
+  onto Node.js 24. v6.1.0 was the newest release tag in the action's
+  repository on this date (read with `git ls-remote`). It is pinned by SHA
+  like `actions/checkout`, so every action in the pipeline is now pinned.
+
 ## 2026-12-13 (T1, benchmarks)
 
 - **CI gates on instruction counts, not on timings**, as the spec's
@@ -391,7 +400,8 @@ not repeated here; this file holds everything decided after that.
   unwrap/expect rule via `clippy.toml`. The PTY crate will opt in to `unsafe`
   when it needs OS calls (T2), per working rule 11.
 - **CI uses first-party actions only**: `actions/checkout`, pinned by commit
-  SHA to v7.0.1, and `actions/cache@v4`. No third-party actions, so there is
+  SHA to v7.0.1, and `actions/cache@v4` (since moved to v6.1.0, see the CI
+  entry of 2026-12-13). No third-party actions, so there is
   no outside code to audit in the pipeline. The toolchain is installed by the
   runner's own rustup from `rust-toolchain.toml`.
 - **`actions/checkout` must be v7.0.1 or newer.** This repository uses Git's
