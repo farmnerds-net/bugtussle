@@ -17,6 +17,17 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 | Width tests pass | Not started |
 | No window code exists | Enforced in CI |
 
+| T1 work item | State |
+| --- | --- |
+| Parser (state machine, UTF-8, parameters, OSC, DCS) | Done: 42 example tests, 5 property tests |
+| Unicode width table generated from the Unicode data files | Next |
+| Screen model (grid, cursor, attributes, modes, scroll regions) | Not started |
+| Scrollback ring buffer | Not started |
+| Harness: golden screens | Not started |
+| Harness: differential tests against `alacritty_terminal` | Not started |
+| Fuzz targets (`cargo-fuzz`) and the sharded CI job | Not started |
+| Parser and screen-update micro-benchmarks | Not started |
+
 ## Done
 
 - Spec committed as `docs/SPEC.md`, with its two diagrams redrawn as text.
@@ -31,6 +42,7 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
   publishes a GitHub release (pre-release for `v0.x`).
 - Dual licence files, README, decisions log.
 - Reference links from the spec checked (results in `docs/reports/T0.md`).
+- T1: escape-sequence parser in `bugtussle-core::parser`.
 
 ## Parked
 

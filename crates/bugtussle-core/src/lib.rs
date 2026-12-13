@@ -7,8 +7,10 @@
 //! other projects. CI enforces that rule by checking this crate's dependency
 //! tree against `allowed-deps.txt` (see `scripts/check-deps.sh`).
 //!
-//! Milestone T0: the crate exists and is wired into CI. The parser and
-//! screen model arrive in T1.
+//! Milestone T1, in progress: the [`parser`] is here; the screen model,
+//! scrollback and width table follow.
+
+pub mod parser;
 
 /// The crate version, as recorded in the workspace manifest.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

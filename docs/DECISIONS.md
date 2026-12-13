@@ -4,6 +4,39 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-12 (T1, parser)
+
+- **The parser is Paul Williams' DEC ANSI state machine with six stated
+  deviations**, all listed in the module documentation of
+  `bugtussle-core::parser` and each pinned by a test:
+  1. Ground-state text is decoded as UTF-8; each maximal invalid subsequence
+     becomes one U+FFFD (the rule `String::from_utf8_lossy` uses, which a
+     property test checks against).
+  2. No 8-bit C1 controls: bytes `0x80..=0x9F` are UTF-8 continuation bytes.
+  3. A colon separates subparameters in CSI (`38:2::r:g:b`), which the spec's
+     SGR row requires. The published machine sends a colon to "CSI ignore".
+  4. BEL ends an OSC string, as in xterm.
+  5. CAN and SUB cancel an OSC without dispatching it, and an OSC over 1 MiB
+     is dropped whole (spec, "Untrusted bytes").
+  6. Bytes `0x80..=0xFF` inside an escape or control sequence are ignored;
+     inside OSC and DCS strings they pass through as data.
+- **Assumption, to be settled at T2: C1 code points encoded as UTF-8 (U+0080
+  to U+009F) are dropped**, neither printed nor executed. xterm can act on
+  them as controls; most modern terminals do not, because it lets any text
+  that merely contains U+009B start a control sequence. esctest2 has cases
+  that exercise this. If it shows xterm-compatible behaviour is needed for a
+  "v1 must" item, this changes and the test changes with a written reason.
+- **Limits.** 32 parameter values per sequence (subparameters included), 4
+  intermediate bytes (private marker included), each parameter value
+  saturating at 65,535, OSC data capped at 1 MiB. A sequence that overflows a
+  limit is still reported, flagged `ignore`, and must not be acted on.
+- **ESC ends an OSC string and dispatches it**, as in the published machine,
+  whether or not a backslash follows. The `ESC \` then arrives as an escape
+  dispatch of `\`, which the screen model treats as a no-op.
+- **New dependency: `proptest` 1.12.0, dev-only, in `bugtussle-core`.**
+  Property tests for the parser. Dev-dependencies are not part of the core's
+  shipped dependency tree, so the purity allowlist is unchanged.
+
 ## 2026-12-12 (T0)
 
 - **Crate names carry a `bugtussle-` prefix.** The spec's architecture table
