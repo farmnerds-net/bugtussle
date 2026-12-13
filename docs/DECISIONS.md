@@ -4,6 +4,44 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T2, the Unix pseudo-terminal)
+
+- **System calls come from `rustix`, the rest is ours.** The spec says to
+  write the PTY layer ourselves. `rustix` (1.1.6) is the thin layer under
+  it: each system call as a safe function. That leaves one `unsafe` block
+  in the crate, the hook that runs in the child between fork and exec,
+  where it starts a new session and makes the pseudo-terminal its
+  controlling terminal. `thiserror` (2.0.21) for the error type, as the
+  spec asks.
+- **Output is read on its own thread into a bounded queue** of 64 reads.
+  When the consumer falls behind, the reader stops reading, the kernel's
+  buffer fills and the program's writes wait. A flood cannot grow memory
+  and cannot block whoever consumes the queue. Tested with two megabytes
+  read late: nothing lost, nothing reordered.
+- **A write must be able to give up.** Measured on Linux 6.18: a write to a
+  pseudo-terminal whose program has exited is not refused. The kernel
+  accepts about 20 KiB that nobody will read and then makes the writer wait
+  for ever. So our end is non-blocking, and `write_all` asks "has every
+  process on the other side gone?" before writing and again each time the
+  buffer is full; if so it returns an error. A write to a program that is
+  alive and simply not reading still waits, as it must. The window must
+  therefore never write from its own thread; T3 decides how (a writer
+  thread or a queue).
+- **Dropping a `Pty` stops the program at once and collects it**, so a test
+  run that starts hundreds of programs leaves none behind. `hang_up` is the
+  polite ending for the app: close the terminal, which is what makes the
+  kernel send the hang-up signal as when a window closes, wait a grace
+  period, then stop what is left.
+- **`TERM=xterm-256color` and `COLORTERM=truecolor` are set by the PTY
+  crate's `Command`**, so every way of starting a program gets them and a
+  caller has to ask for anything else.
+- **The kernel's line editor is told input is UTF-8** (`IUTF8`), as
+  Alacritty and others do, so Backspace at a plain prompt removes a whole
+  character.
+- **Windows returns "not implemented yet" until ConPTY lands**, which is
+  the next piece. macOS has one known gap, noted in the code: it cannot
+  open the pseudo-terminal close-on-exec in one step. T7 deals with it.
+
 ## 2026-12-13 (T1 gate)
 
 - **The T1 gate passed** on commit `2e70cde`: four 2-hour fuzz shards clean,

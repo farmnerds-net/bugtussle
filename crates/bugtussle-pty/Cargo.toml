@@ -13,3 +13,11 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+thiserror = "2.0.21"
+
+# The Unix PTY is written here against the system calls (spec, crate policy:
+# "write the PTY layer ourselves"). rustix supplies the calls as safe
+# functions, so the only `unsafe` left is the hook that runs in the child
+# between fork and exec.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.6", features = ["event", "fs", "pipe", "process", "pty", "stdio", "termios"] }
