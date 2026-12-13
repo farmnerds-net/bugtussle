@@ -13,9 +13,11 @@ T0's is in [docs/reports/T0.md](reports/T0.md).
 
 | T2 gate item | State |
 | --- | --- |
-| esctest2 passes on Linux and Windows, headless; every skip listed with a reason | Not started |
+| esctest2 passes on Linux and Windows, headless; every skip listed with a reason | Linux: runs in CI on every pull request. 315 pass, 281 fail, 44 are set aside by esctest2 itself, 0 skipped. Windows: not started; see the note below the table |
 | Every real-app script passes on Linux and Windows, headless | Not started |
 | Still no renderer code | Enforced in CI |
+
+esctest2 on Windows needs a decision the spec does not make. The suite needs a Unix terminal (Python's `tty` module), and on Windows its output would go through ConPTY, which interprets sequences itself. The plan is to record on Linux what esctest2 sent and what the core answered, and replay that into the core on Windows, requiring identical answers and screens. If J.D. wants esctest2 itself run on Windows some other way (under WSL on the VM, say), that changes the plan, not the work already done.
 
 | T2 work item | State |
 | --- | --- |
@@ -24,7 +26,8 @@ T0's is in [docs/reports/T0.md](reports/T0.md).
 | Input encoder: xterm legacy keys, application cursor and keypad modes, the kitty keyboard protocol, focus events, bracketed paste with escapes stripped | Not started |
 | Mouse reporting in the encodings the spec lists | Modes are tracked; encoding not started |
 | `bugtussle-pty`: ConPTY on Windows, the Unix PTY elsewhere | Unix PTY done and tested with real programs on Linux; ConPTY next |
-| esctest2 runner in the harness, run from CI at a pinned commit (it is GPL: run as a program, never copied) | A first trial run works end to end through the session. The checksum report esctest2 reads the screen with (DECRQCRA) is in. Next: the runner in CI with a list of failing tests that may only shrink |
+| esctest2 runner in the harness, run from CI at a pinned commit (it is GPL: run as a program, never copied) | Done. The failing tests are listed in `crates/bugtussle-harness/esctest2/failing.txt`, which may only shrink |
+| Work the esctest2 failing list down to nothing | 281 to go. Largest groups: window operations (28), mode reports (23), protected erase (25), rectangle operations (66), colour reports (27), soft reset and conformance level (8) |
 | Real-app scripts (the spec's list of programs) driving a real PTY | The driver is in place (`harness::session`); no scripts yet |
 | Recorded-session replay | Not started |
 | vttest, scripted where possible | Not started |
@@ -67,6 +70,7 @@ faster scrolling (T5), a palette-changed signal for the renderer (T3).
 - The Release workflow has run end to end (2026-12-13, on J.D.'s tag pushes): it created the releases and attached Windows and Linux builds.
 - Tags and releases put right by J.D. (2026-12-13): `v0.0.0` on `577c885`, `v0.1.0` on `66bcd73`, both published with builds and their reports as notes.
 - Release workflow: a draft left behind by a moved tag is published again, not reused as a draft. The logic moved to `scripts/release-create.sh`, tested in CI against a stand-in for `gh`.
+- T2: esctest2 runs in CI against the core, at a pinned commit, with a failing list that may only shrink. First full result: 315 pass, 281 fail, 44 set aside by esctest2 itself.
 - T2: checksum reports (DECRQCRA) and xterm's switch for their form (XTCHECKSUM), following xterm 414's arithmetic. Off by default because they read the screen back. 31 tests, 3 golden cases.
 - T2: the headless session (`harness::session`): a real program on a pseudo-terminal, shown on the core, replies sent back, every wait with a deadline and the screen in the error. 14 tests.
 - T2: the Unix pseudo-terminal (`bugtussle-pty`): start a program, read its output through a bounded queue, write, resize, hang up, stop. 25 tests with real programs.

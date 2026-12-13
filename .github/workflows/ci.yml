@@ -61,6 +61,24 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
 
+      # The conformance suite the spec names. It is GPL-2.0, so it is
+      # fetched here and run as a program, never copied into the repository.
+      # It needs a Unix terminal; Windows is covered another way (see
+      # crates/bugtussle-harness/esctest2/README.md).
+      - name: Fetch esctest2 at the pinned commit
+        if: runner.os == 'Linux'
+        run: |
+          commit=$(cat crates/bugtussle-harness/esctest2/COMMIT)
+          git init -q "$RUNNER_TEMP/esctest2"
+          git -C "$RUNNER_TEMP/esctest2" fetch -q --depth 1 https://github.com/ThomasDickey/esctest2 "$commit"
+          git -C "$RUNNER_TEMP/esctest2" checkout -q FETCH_HEAD
+
+      - name: esctest2
+        if: runner.os == 'Linux'
+        run: cargo test --locked -p bugtussle-harness --test esctest2 -- --ignored --nocapture
+        env:
+          ESCTEST2_DIR: ${{ runner.temp }}/esctest2
+
       - name: Build the binary
         run: cargo build --locked -p bugtussle-app
 
