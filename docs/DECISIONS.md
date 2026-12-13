@@ -4,6 +4,21 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (esctest2 on Windows, decided by J.D.)
+
+- **esctest2 runs live on Linux; on Windows the recorded run is replayed
+  into the core and must produce identical replies and screens.** J.D.
+  chose this and had the spec reworded to say it (the T2 gate, the judge
+  table and a paragraph under it). It closes the open question in the
+  entry below.
+- **Not WSL.** WSL routes the suite's output through ConPTY, which
+  interprets sequences itself; that would test ConPTY rather than
+  BugTussle.
+- **The real Windows path gets a live smoke test in T3**, once there is a
+  window and process launching: on the Windows VM, through ConPTY, start a
+  shell, resize, send a few queries. Not a required check at first, and
+  kept with a list of known ConPTY differences in `docs/CONPTY.md`.
+
 ## 2026-12-13 (T2, esctest2 in the harness)
 
 - **esctest2 runs in CI on every pull request**, in the Linux test job, at
@@ -28,7 +43,8 @@ not repeated here; this file holds everything decided after that.
   no closing summary, a test with no verdict, or a summary that disagrees
   with the verdicts, so a crashed run cannot pass as one with fewer
   failures.
-- **Open: esctest2 on Windows.** The suite needs a Unix terminal, and on
+- **Open when written, settled since (see the entry above): esctest2 on
+  Windows.** The suite needs a Unix terminal, and on
   Windows its output would pass through ConPTY, which interprets sequences
   itself. The plan is record on Linux, replay into the core on Windows,
   require identical replies and screens. Recorded as an assumption for
