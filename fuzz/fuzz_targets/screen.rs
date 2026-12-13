@@ -25,6 +25,8 @@ fn check(term: &Terminal, what: &str) {
         panic!("after {what}: {problem}");
     }
     assert!(term.screen().replies().len() <= MAX_PENDING_REPLY_BYTES);
+    // At most one write waits for each of the two clipboards.
+    assert!(term.screen().pending_clipboard_writes().count() <= 2);
 }
 
 /// Checks that the replies are whole control sequences and nothing else.
@@ -98,6 +100,9 @@ fuzz_target!(|data: &[u8]| {
     );
     term.screen_mut()
         .set_scrollback_limit(usize::from(limit % 16));
+    // Half the runs let programs read the clipboard, so that path and its
+    // replies are exercised too. It is off by default.
+    term.screen_mut().set_clipboard_read(limit & 0x80 != 0);
 
     let mut rest = script;
     while !rest.is_empty() {
@@ -119,6 +124,14 @@ fuzz_target!(|data: &[u8]| {
                 rest = tail;
             }
             [0xFE, tail @ ..] => {
+                // Play the application: collect clipboard writes, and
+                // answer clipboard questions with whatever comes next in
+                // the input.
+                let _ = term.screen_mut().take_clipboard_writes();
+                for request in term.screen_mut().take_clipboard_requests() {
+                    let answer = &tail[..tail.len().min(48)];
+                    term.screen_mut().answer_clipboard_request(&request, answer);
+                }
                 check_replies(&term.take_replies());
                 rest = tail;
             }

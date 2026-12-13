@@ -13,7 +13,9 @@
 //! a program can ask for. Left and right margins are not here yet; see
 //! `docs/STATUS.md`.
 
+mod base64;
 mod cell;
+mod clipboard;
 mod osc;
 mod palette;
 mod report;
@@ -29,6 +31,7 @@ pub use cell::{
     Cell, CellKind, Color, Hyperlink, MAX_CLUSTER_EXTRA_BYTES, MAX_LINK_ID_BYTES,
     MAX_LINK_URI_BYTES, Row, Style, Underline,
 };
+pub use clipboard::{ClipboardRequest, ClipboardWrite, Selection};
 pub use palette::{Dynamic, Palette, Rgb, Theme};
 pub use report::MAX_PENDING_REPLY_BYTES;
 
@@ -195,6 +198,9 @@ pub struct Screen {
     bell_count: u64,
     /// The theme's colours and the changes programs have made to them.
     palette: Palette,
+    /// Clipboard writes and reads waiting for the application, and what it
+    /// allows.
+    clipboards: clipboard::Clipboards,
 
     /// The cursor shape set by DECSCUSR: 0 is the default, 1 and 2 a block,
     /// 3 and 4 an underline, 5 and 6 a bar; odd values blink.
@@ -240,6 +246,7 @@ impl Screen {
             title: String::new(),
             bell_count: 0,
             palette: Palette::default(),
+            clipboards: clipboard::Clipboards::default(),
             cursor_style: 0,
             replies: Vec::new(),
             dcs: report::Dcs::default(),
@@ -731,6 +738,10 @@ impl Screen {
         // follows `ESC c` with OSC 104 to reset the palette, which it would
         // not need if the reset did it; alacritty_terminal keeps them too.
         fresh.palette = std::mem::take(&mut self.palette);
+        // What the application allows is its setting, not the program's,
+        // and clipboard work already handed over is still the application's
+        // to collect.
+        fresh.clipboards = std::mem::take(&mut self.clipboards);
         // Replies already owed to the program are still owed after a reset.
         fresh.replies = std::mem::take(&mut self.replies);
         *self = fresh;

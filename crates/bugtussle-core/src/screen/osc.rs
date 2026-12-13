@@ -59,6 +59,7 @@ impl Screen {
             0 | 2 => self.set_title(rest),
             4 => self.osc_colors(rest, terminator),
             8 => self.osc_hyperlink(rest),
+            52 => self.osc_clipboard(rest, bell_terminated),
             DYNAMIC_FIRST..=DYNAMIC_LAST => self.osc_dynamic_colors(command, rest, terminator),
             104 => self.osc_reset_colors(rest),
             110..=119 => {
