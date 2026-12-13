@@ -69,12 +69,27 @@ impl Screen {
         };
         let terminator = if bell_terminated { "\x07" } else { "\x1b\\" };
         match command {
-            0 => {
-                self.title = title_text(rest);
-                self.icon_name = self.title.clone();
+            0..=2 => {
+                // With XTSMTITLE mode 0 the text arrives as hexadecimal
+                // digits; anything else in that mode is not a title.
+                let decoded;
+                let text = if self.window.titles_set_in_hex() {
+                    let Some(bytes) = super::window::from_hex(rest) else {
+                        return;
+                    };
+                    decoded = bytes;
+                    &decoded[..]
+                } else {
+                    rest
+                };
+                let text = title_text(text);
+                if command != 1 {
+                    self.title.clone_from(&text);
+                }
+                if command != 2 {
+                    self.icon_name = text;
+                }
             }
-            1 => self.icon_name = title_text(rest),
-            2 => self.title = title_text(rest),
             7 => self.osc_working_directory(rest),
             9 => self.osc_conemu(rest),
             133 => self.osc_shell_mark(rest),

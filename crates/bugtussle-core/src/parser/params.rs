@@ -13,15 +13,19 @@ pub const MAX_PARAMS: usize = 32;
 /// parameter, so that sequence yields `[1]` then `[38, 2, 0, 255, 0, 0]`.
 ///
 /// An omitted value is stored as `0`, which every sequence that takes a
-/// default treats as "use the default". Each value saturates at `u16::MAX`,
-/// so a hostile `CSI 99999999 @` can never ask for more than 65,535 of
-/// anything.
+/// default treats as "use the default". The few sequences where an omitted
+/// value and a zero mean different things ask [`Params::is_given`]. Each
+/// value saturates at `u16::MAX`, so a hostile `CSI 99999999 @` can never
+/// ask for more than 65,535 of anything.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Params {
     values: [u16; MAX_PARAMS],
     /// `true` when the value at the same index continues the previous
     /// parameter as a subparameter.
     continues: [bool; MAX_PARAMS],
+    /// Bit `n` is set when the value at index `n` was written with at least
+    /// one digit, and clear when it was left out.
+    given: u32,
     len: usize,
 }
 
@@ -31,6 +35,7 @@ impl Params {
         Self {
             values: [0; MAX_PARAMS],
             continues: [false; MAX_PARAMS],
+            given: 0,
             len: 0,
         }
     }
@@ -38,15 +43,18 @@ impl Params {
     /// Remove every parameter.
     pub(crate) fn clear(&mut self) {
         self.len = 0;
+        self.given = 0;
     }
 
     /// Append a value. `subparameter` says whether it continues the previous
-    /// parameter. Returns `false`, storing nothing, when the list is full.
-    pub(crate) fn push(&mut self, value: u16, subparameter: bool) -> bool {
+    /// parameter, `given` whether it was written out or left empty. Returns
+    /// `false`, storing nothing, when the list is full.
+    pub(crate) fn push(&mut self, value: u16, subparameter: bool, given: bool) -> bool {
         if self.len == MAX_PARAMS {
             return false;
         }
         self.values[self.len] = value;
+        self.given |= u32::from(given) << self.len;
         self.continues[self.len] = subparameter && self.len > 0;
         self.len += 1;
         true
@@ -84,6 +92,15 @@ impl Params {
             Some(&value) if value != 0 => value,
             _ => default,
         }
+    }
+
+    /// Whether parameter `index` was written out, as opposed to left empty
+    /// or missing. `CSI 8 ; ; 100 t` gives its second parameter no value,
+    /// which xterm reads as "keep the current height", while `CSI 8 ; 0 ;
+    /// 100 t` gives it a zero, which means "as tall as the screen".
+    pub fn is_given(&self, index: usize) -> bool {
+        let start = (0..self.len).filter(|&at| !self.continues[at]).nth(index);
+        start.is_some_and(|at| self.given & (1 << at) != 0)
     }
 }
 

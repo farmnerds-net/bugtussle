@@ -18,7 +18,7 @@ use bugtussle_core::screen::{
 use bugtussle_harness::esctest2::{
     COMMIT, compare, include_pattern, parse_failing, parse_log, parse_skipped, report, shrink,
 };
-use bugtussle_harness::session::Session;
+use bugtussle_harness::session::{ModelWindow, Session};
 use bugtussle_pty::Command;
 
 /// The suite takes well under a minute when everything answers. Each report
@@ -63,6 +63,13 @@ fn esctest2_agrees_with_the_lists() {
 
     let log_path =
         std::env::temp_dir().join(format!("bugtussle-esctest2-{}.log", std::process::id()));
+    // For working on one group of tests: ESCTEST2_ONLY=<regex> runs just
+    // the tests it matches and prints why each failure failed. Such a run
+    // proves nothing about the lists, so it ends by failing.
+    let only = std::env::var("ESCTEST2_ONLY").ok();
+    let include = only
+        .clone()
+        .unwrap_or_else(|| include_pattern(skipped.keys().map(String::as_str)));
     let command = Command::new("python3")
         .arg("esctest.py")
         .arg("--expected-terminal=xterm")
@@ -72,15 +79,17 @@ fn esctest2_agrees_with_the_lists() {
         .arg("--xterm-version=414")
         .arg("--xterm-margin-opts=7")
         .arg(format!("--logfile={}", log_path.display()))
-        .arg(format!(
-            "--include={}",
-            include_pattern(skipped.keys().map(String::as_str))
-        ))
+        .arg(format!("--include={include}"))
         .arg("--no-print-logs")
         .current_dir(Path::new(&suite).join("esctest"));
     // esctest2 sets the terminal to 80 columns by 25 rows before each test.
     let mut session = Session::start(&command, 80, 25).expect("start esctest2");
+    // esctest2 resizes, moves and iconifies the window and reads titles
+    // back. The app refuses all of that by default; here the session plays
+    // an application that allows it, with a window to operate on.
+    session.open_window(ModelWindow::default());
     let screen = session.terminal_mut().screen_mut();
+    screen.set_title_reports(true);
     // The suite reads the screen through checksum reports, in the form its
     // README has xterm configured for (`checksumExtension: 23`).
     screen.set_checksum_reports(true);
@@ -107,6 +116,23 @@ fn esctest2_agrees_with_the_lists() {
     );
     println!("esctest2: {summary}");
     annotate("notice", &summary);
+
+    if let Some(only) = only {
+        for (name, why) in &results.failed {
+            let listed = if failing.contains(name) {
+                "listed"
+            } else {
+                "NOT LISTED"
+            };
+            let lines: Vec<&str> = why.lines().collect();
+            let tail = lines.len().saturating_sub(6);
+            println!("\n{name} ({listed}):");
+            for line in lines.get(tail..).unwrap_or_default() {
+                println!("  {line}");
+            }
+        }
+        panic!("ESCTEST2_ONLY={only}: a partial run, for reading; it is never a pass");
+    }
 
     let comparison = compare(&results, &failing, &skipped);
     if comparison.is_clean() {

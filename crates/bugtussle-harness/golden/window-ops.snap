@@ -1,0 +1,13 @@
+size 20x3
+cursor 0,0
+pen default
+region 0-2
+modes default
+tabs 8,16
+title "secret"
+window-requests Iconify, Move { x: 5, y: 6 }, ResizePixels { height: Keep, width: To(200) }, ResizeCells { rows: To(10), cols: Screen }, Maximize(Both), ResizeCells { rows: To(30), cols: Keep }
+replies \e[1t\e[3;30;40t\e[3;34;64t\e[4;500;800t\e[4;528;808t\e[5;1080;1920t\e[6;20;10t\e[8;3;20t\e[9;54;192t
+--- screen
+|                    |
+|                    |
+|                    |

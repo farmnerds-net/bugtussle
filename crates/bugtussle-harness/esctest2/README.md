@@ -34,6 +34,20 @@ on the other end (`harness::session`), 80 columns by 25 rows, no window.
 | `--xterm-margin-opts` | `7` | xterm's default; esctest2 assumes 0 from patch 413 on |
 | Checksum reports | allowed | esctest2 reads the screen with them; off by default in the core |
 | Checksum form | 23 | What esctest2's README has xterm set to (`checksumExtension: 23`) |
+| Window operations | allowed, with a pretend window | esctest2 resizes, moves and iconifies the window, and resets its size before every test. Off by default in the core. The session keeps a model window (10x20 pixel cells on a 1920x1080 screen) and carries the requests out |
+| Title reports | allowed | esctest2 reads titles back to check the title stack and title modes. Off by default in the core |
+
+## Working on one group of tests
+
+```sh
+ESCTEST2_DIR=/tmp/esctest2 ESCTEST2_ONLY='DECSTR|XtermWinops' \
+  cargo test -p bugtussle-harness --test esctest2 -- --ignored --nocapture
+```
+
+`ESCTEST2_ONLY` is a regular expression matched against `Class.test_name`.
+Only the matching tests run, and the last lines of each failure are printed,
+with a note on whether the test is on the failing list. A partial run proves
+nothing about the lists, so it always ends as a failed test.
 
 ## The two lists
 

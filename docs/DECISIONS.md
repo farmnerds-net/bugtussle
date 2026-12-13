@@ -4,6 +4,53 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T2, window operations and titles)
+
+- **What a program asks of the window becomes a request for the
+  application.** The core has no window. `CSI 1 t` to `CSI 10 t` and
+  DECSLPP turn into `WindowRequest` values the application collects and
+  may carry out; the core changes nothing by itself. At most 64 wait; a
+  flood drops the oldest.
+- **Off by default.** Moving, resizing, iconifying, maximising: only when
+  the application calls `Screen::set_window_ops(true)`. A program has no
+  business rearranging the user's desktop unless the user said so, and
+  xterm's `allowWindowOps` defaults to off as well. Whether the app offers
+  the switch at all is a T6 (config) question; the harness turns it on so
+  the code is tested.
+- **Reports are answered from what the application says about its
+  window** (`Screen::set_window_info`). Three are always answered, because
+  programs use them to size images and they reveal nothing a program
+  could not measure another way: the text area in cells (18), the text
+  area in pixels (14) and the cell size (16). The window's state (11) and
+  position (13) and the screen's size (15, 19) say something about the
+  user's desktop and are answered only with window operations allowed.
+  With no window described, only 18 has an answer.
+- **Title and icon-name reports (20, 21) have their own switch,
+  `Screen::set_title_reports`, off by default.** This is the spec's rule:
+  they echo text a program chose back as if typed. Titles are stored
+  without control characters, so even when allowed a report cannot carry
+  an escape or a line break.
+- **The title stack (22, 23) is always on.** It is state of ours and
+  nothing more, and vim relies on it. Ten levels as in xterm, including
+  its rule that a level holding only one of the two names takes the other
+  from the nearest level below, and the third parameter that addresses a
+  level directly.
+- **Title modes (`CSI > Pm t`, `CSI > Pm T`): hex for setting (0) and for
+  reporting (1) are implemented; 2 and 3 are accepted and change
+  nothing,** because they choose UTF-8 over Latin-1 and titles here are
+  always UTF-8. A title that is not valid hex while mode 0 is on is
+  ignored. A full reset puts the modes back.
+- **The parser now remembers whether a parameter was written out.**
+  xterm reads `CSI 8 ; ; 100 t` (height left out: keep it) differently
+  from `CSI 8 ; 0 ; 100 t` (zero: as tall as the screen). Both were stored
+  as 0. `Params::is_given` tells them apart; it costs one bit per value.
+- **The harness has a model window.** `Session::open_window` makes the
+  session play the application: it carries out requests (resizing the
+  core and the PTY together) and keeps the core's picture of the window
+  current. It applies each request before reading on, so a size asked for
+  straight after a resize is the new size. The same division of labour is
+  what the app will have in T3, with a real window in place of the model.
+
 ## 2026-12-13 (T2, the soft reset)
 
 - **DECSTR (`CSI ! p`) resets what xterm's soft reset resets** (patch 414,

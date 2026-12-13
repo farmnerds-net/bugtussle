@@ -195,6 +195,66 @@ fn csi_omitted_parameters_are_zero() {
     assert_eq!(parse(b"\x1B[5;H"), [csi(&[&[5], &[0]], b"", b'H')]);
 }
 
+/// Records, for each control sequence, which of its first four parameters
+/// were written out.
+#[derive(Default)]
+struct Given(Vec<[bool; 4]>);
+
+impl Perform for Given {
+    fn csi_dispatch(&mut self, params: &Params, _: &[u8], _: bool, _: u8) {
+        self.0
+            .push([0, 1, 2, 3].map(|index| params.is_given(index)));
+    }
+
+    fn hook(&mut self, params: &Params, _: &[u8], _: bool, _: u8) {
+        self.0
+            .push([0, 1, 2, 3].map(|index| params.is_given(index)));
+    }
+}
+
+fn given(input: &[u8]) -> Vec<[bool; 4]> {
+    let mut parser = Parser::new();
+    let mut seen = Given::default();
+    parser.advance(&mut seen, input);
+    seen.0
+}
+
+#[test]
+fn an_omitted_parameter_can_be_told_from_a_zero() {
+    // Both are stored as 0; a few sequences treat them differently.
+    assert_eq!(parse(b"\x1B[8;;0t"), parse(b"\x1B[8;0;t"));
+    assert_eq!(given(b"\x1B[8;;0t"), [[true, false, true, false]]);
+    assert_eq!(given(b"\x1B[8;0;t"), [[true, true, false, false]]);
+    assert_eq!(given(b"\x1B[t"), [[false; 4]]);
+    assert_eq!(given(b"\x1B[;t"), [[false; 4]]);
+    assert_eq!(given(b"\x1B[0t"), [[true, false, false, false]]);
+    assert_eq!(given(b"\x1B[000;00t"), [[true, true, false, false]]);
+    // A parameter past the end was not given.
+    assert_eq!(given(b"\x1B[1;2;3t"), [[true, true, true, false]]);
+}
+
+#[test]
+fn whether_a_parameter_was_given_is_counted_in_parameters_not_values() {
+    // The second parameter here is a group of subparameters; the third is
+    // the lone 7. Only a parameter's first value decides.
+    assert_eq!(given(b"\x1B[1;38:2::255;7m"), [[true, true, true, false]]);
+    assert_eq!(given(b"\x1B[1;:5;7m"), [[true, false, true, false]]);
+    assert_eq!(given(b"\x1B[;4:;m"), [[false, true, false, false]]);
+}
+
+#[test]
+fn what_was_given_does_not_carry_over_to_the_next_sequence() {
+    assert_eq!(
+        given(b"\x1B[1;2;3;4t\x1B[;;;t\x1BP1;;3q\x1B\\\x1B[;5t"),
+        [
+            [true, true, true, true],
+            [false; 4],
+            [true, false, true, false],
+            [false, true, false, false]
+        ]
+    );
+}
+
 #[test]
 fn csi_subparameters_group_with_their_parameter() {
     assert_eq!(

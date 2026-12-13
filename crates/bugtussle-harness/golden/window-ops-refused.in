@@ -1,0 +1,8 @@
+# By default a program cannot move, resize or iconify the window, learn
+# where it is, or read the title back. Only the size in cells is answered:
+# there is no window here to give pixel sizes for.
+size 20x3
+---
+\e]2;secret\a
+\e[2t\e[3;5;6t\e[4;100;200t\e[8;10;40t\e[9;1t\e[30t
+\e[11t\e[13t\e[14t\e[15t\e[16t\e[19t\e[20t\e[21t\e[18t

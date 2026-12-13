@@ -1,0 +1,12 @@
+size 20x2
+cursor 0,0
+pen default
+region 0-1
+modes default
+tabs 8,16
+title "Hi"
+title-modes 3
+replies \e]lHi\e\\\e]l4869\e\\
+--- screen
+|                    |
+|                    |

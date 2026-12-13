@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 
 use bugtussle_core::Terminal;
 use bugtussle_core::screen::{
-    CellKind, Color, Hyperlink, Modes, Rgb, Row, Screen, Selection, Style, Underline,
+    CellKind, Color, Hyperlink, Modes, Rgb, Row, Screen, Selection, Style, Underline, WindowInfo,
 };
 
 /// One golden case: a screen and the bytes to feed it.
@@ -29,9 +29,27 @@ pub struct Case {
     pub scrollback: Option<usize>,
     /// Answer checksum requests (DECRQCRA), which are refused by default.
     pub checksum_reports: bool,
+    /// Allow window operations, refused by default, and give the terminal
+    /// the window [`GOLDEN_WINDOW`] to report on.
+    pub window_ops: bool,
+    /// Answer title and icon-name reports, which are refused by default.
+    pub title_reports: bool,
     /// What happens, in order: output from the program, and resizes.
     pub steps: Vec<Step>,
 }
+
+/// The window a case with `window ops` has: 800x500 pixels of text in
+/// 10x20 pixel cells, 30 and 40 pixels in from the corner of a 1920x1080
+/// screen, with a frame of 4 pixels at the sides and 24 above.
+pub const GOLDEN_WINDOW: WindowInfo = WindowInfo {
+    iconified: false,
+    position: (30, 40),
+    text_position: (34, 64),
+    window_size: (808, 528),
+    text_size: (800, 500),
+    screen_size: (1920, 1080),
+    cell_size: (10, 20),
+};
 
 /// One event in a golden case.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,7 +70,7 @@ impl Case {
     ///
     /// The header is one directive per line, with `#` starting a comment:
     /// `size COLSxROWS` (required), `ambiguous wide`, `scrollback LINES`,
-    /// `checksum reports`. A
+    /// `checksum reports`, `window ops`, `title reports`. A
     /// line holding only `---` ends the header. Everything after it is the
     /// input, in the notation [`parse_steps`] reads.
     pub fn parse(text: &str) -> Result<Self, String> {
@@ -60,6 +78,8 @@ impl Case {
         let mut ambiguous_wide = false;
         let mut scrollback = None;
         let mut checksum_reports = false;
+        let mut window_ops = false;
+        let mut title_reports = false;
         let mut lines = text.split_inclusive('\n');
         let mut consumed = 0;
         let mut ended = false;
@@ -88,6 +108,10 @@ impl Case {
                 ambiguous_wide = true;
             } else if line == "checksum reports" {
                 checksum_reports = true;
+            } else if line == "window ops" {
+                window_ops = true;
+            } else if line == "title reports" {
+                title_reports = true;
             } else if let Some(rest) = line.strip_prefix("scrollback ") {
                 scrollback = Some(
                     rest.trim()
@@ -111,6 +135,8 @@ impl Case {
             ambiguous_wide,
             scrollback,
             checksum_reports,
+            window_ops,
+            title_reports,
             steps: parse_steps(&text[consumed..])?,
         })
     }
@@ -121,6 +147,11 @@ impl Case {
         term.screen_mut().set_ambiguous_wide(self.ambiguous_wide);
         term.screen_mut()
             .set_checksum_reports(self.checksum_reports);
+        if self.window_ops {
+            term.screen_mut().set_window_ops(true);
+            term.screen_mut().set_window_info(Some(GOLDEN_WINDOW));
+        }
+        term.screen_mut().set_title_reports(self.title_reports);
         if let Some(limit) = self.scrollback {
             term.screen_mut().set_scrollback_limit(limit);
         }
@@ -564,6 +595,16 @@ pub fn snapshot(term: &Terminal) -> String {
     if screen.bell_count() > 0 {
         let _ = writeln!(out, "bells {}", screen.bell_count());
     }
+    if screen.title_modes() != 0 {
+        let _ = writeln!(out, "title-modes {}", screen.title_modes());
+    }
+    if screen.pending_window_requests().len() > 0 {
+        let requests: Vec<String> = screen
+            .pending_window_requests()
+            .map(|request| format!("{request:?}"))
+            .collect();
+        let _ = writeln!(out, "window-requests {}", requests.join(", "));
+    }
     if screen.checksum_extension() != 0 {
         let _ = writeln!(out, "checksum-extension {}", screen.checksum_extension());
     }
@@ -687,6 +728,9 @@ mod tests {
         )
         .unwrap();
         assert!(case.checksum_reports);
+        assert!(!case.window_ops && !case.title_reports);
+        let allowing = Case::parse("size 12x3\nwindow ops\ntitle reports\n---\n").unwrap();
+        assert!(allowing.window_ops && allowing.title_reports);
         assert!(!Case::parse("size 12x3\n---\n").unwrap().checksum_reports);
         assert_eq!((case.cols, case.rows), (12, 3));
         assert!(case.ambiguous_wide);

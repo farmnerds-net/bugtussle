@@ -13,7 +13,7 @@ T0's is in [docs/reports/T0.md](reports/T0.md).
 
 | T2 gate item | State |
 | --- | --- |
-| esctest2: live on Linux; on Windows the recorded run replayed into the core with identical replies and screens; every skip listed with a reason | Linux: runs in CI on every pull request. 337 pass, 259 fail, 44 are set aside by esctest2 itself, 0 skipped. Windows: the recorder and the replay job are not built yet |
+| esctest2: live on Linux; on Windows the recorded run replayed into the core with identical replies and screens; every skip listed with a reason | Linux: runs in CI on every pull request. 370 pass, 230 fail, 40 are set aside by esctest2 itself, 0 skipped. Windows: the recorder and the replay job are not built yet |
 | Every real-app script passes on Linux and Windows, headless | Not started |
 | Still no renderer code | Enforced in CI |
 
@@ -28,7 +28,7 @@ J.D. settled how esctest2 counts on Windows (2026-12-13): record the Linux run, 
 | `bugtussle-pty`: ConPTY on Windows, the Unix PTY elsewhere | Unix PTY done and tested with real programs on Linux; ConPTY next |
 | esctest2 runner in the harness, run from CI at a pinned commit (it is GPL: run as a program, never copied) | Done. The failing tests are listed in `crates/bugtussle-harness/esctest2/failing.txt`, which may only shrink |
 | esctest2 on Windows: record the Linux run (bytes sent, replies, screens) and replay it into the core in the Windows job | Not started |
-| Work the esctest2 failing list down to nothing | 259 to go (281 at the start). Done: soft reset. Largest groups left: rectangle operations (71), window operations (28), colour reports (27), protected erase (25), mode reports (23) |
+| Work the esctest2 failing list down to nothing | 230 to go (281 at the start). Done: soft reset, window operations and titles. Largest groups left: rectangle operations (71), colour reports (27), protected erase (25), mode reports (23), SGR reports (15) |
 | Real-app scripts (the spec's list of programs) driving a real PTY | The driver is in place (`harness::session`); no scripts yet |
 | Recorded-session replay | Not started |
 | vttest, scripted where possible | Not started |
@@ -73,6 +73,7 @@ faster scrolling (T5), a palette-changed signal for the renderer (T3).
 - The Release workflow has run end to end (2026-12-13, on J.D.'s tag pushes): it created the releases and attached Windows and Linux builds.
 - Tags and releases put right by J.D. (2026-12-13): `v0.0.0` on `577c885`, `v0.1.0` on `66bcd73`, both published with builds and their reports as notes.
 - Release workflow: a draft left behind by a moved tag is published again, not reused as a draft. The logic moved to `scripts/release-create.sh`, tested in CI against a stand-in for `gh`.
+- T2: window operations (XTWINOPS), the title stack and title modes. Requests go to the application and are off by default, as are title reports. 29 more esctest2 tests pass: 230 left.
 - T2: the soft reset (DECSTR), and both resets now put the numbered colours back as xterm does. 22 esctest2 tests fixed: 259 left.
 - Spec reworded at J.D.'s request: esctest2 is live on Linux and replayed on Windows; a ConPTY live smoke test is planned for T3.
 - T2: esctest2 runs in CI against the core, at a pinned commit, with a failing list that may only shrink. First full result: 315 pass, 281 fail, 44 set aside by esctest2 itself.
