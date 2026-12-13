@@ -12,7 +12,7 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 | T1 gate item | State |
 | --- | --- |
 | 8-hour fuzz run clean (four 2-hour shards) | Not started |
-| Golden-screen tests pass | Passing: 45 cases |
+| Golden-screen tests pass | Passing: 58 cases |
 | Differential tests pass | Not started |
 | Width tests pass | Passing for single characters; cluster widths come with the screen model |
 | No window code exists | Enforced in CI |
@@ -22,12 +22,12 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 | Parser (state machine, UTF-8, parameters, OSC, DCS) | Done: 42 example tests, 5 property tests |
 | Unicode width table generated from the Unicode data files | Done: Unicode 18.0.0, every code point checked, disagreements listed in `docs/WIDTH.md` |
 | Screen model: printing, wrapping, wide characters, grapheme clusters, C0, cursor movement, erase, insert/delete, scroll regions, SGR, tabs, save/restore, line drawing, alternate screen | Done: 69 example tests, 3 property tests |
-| Screen model: resize with reflow | Next |
-| Screen model: reports (DSR, DA, DECRQM, XTVERSION) and remaining OSC | Not started |
+| Screen model: resize with reflow | Done: 30 tests including 3 property tests, 13 golden cases |
+| Screen model: reports (DSR, DA, DECRQM, XTVERSION) and remaining OSC | Next |
 | Screen model: left/right margins (DECSLRM) | Not started |
 | Selection and input encoder | Not started |
 | Scrollback | Bounded and working; compact ring-buffer storage is T5 work |
-| Harness: golden screens | Done: format, runner, 45 reviewed cases |
+| Harness: golden screens | Done: format, runner, 58 reviewed cases |
 | Harness: differential tests against `alacritty_terminal` | Not started |
 | Fuzz targets (`cargo-fuzz`) and the sharded CI job | Not started |
 | Parser and screen-update micro-benchmarks | Not started |
@@ -49,7 +49,8 @@ T0's gate passed; report in [docs/reports/T0.md](reports/T0.md).
 - T1: escape-sequence parser in `bugtussle-core::parser`.
 - T1: character width table in `bugtussle-core::width`.
 - T1: first slice of the screen model in `bugtussle-core::screen`, and `Terminal` (parser plus screen).
-- T1: golden-screen harness in `bugtussle-harness::golden` with 45 cases.
+- T1: golden-screen harness in `bugtussle-harness::golden`, now 58 cases.
+- T1: resize with reflow in `bugtussle-core::screen`.
 
 ## Parked
 

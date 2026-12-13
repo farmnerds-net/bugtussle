@@ -39,6 +39,7 @@ except these escapes:
 | `\\` | A backslash |
 | `\xHH` | One byte, in hex |
 | `\u{HEX}` | One character, by code point |
+| `\R{COLSxROWS}` | Not output: the window is resized at this point |
 
 ## Reading a snapshot
 

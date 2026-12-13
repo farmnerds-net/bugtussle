@@ -1,0 +1,10 @@
+size 6x3
+cursor 2,1
+pen default
+region 0-2
+modes default
+tabs none
+--- screen
+|primar| wrapped
+|y text| wrapped
+|<     |

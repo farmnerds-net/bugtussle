@@ -1,0 +1,16 @@
+size 12x6
+cursor 5,2
+pen default
+region 0-5
+modes default
+tabs 8
+--- scrollback (2)
+|$ echo the q| wrapped
+|uick brown f| wrapped
+--- screen
+|ox jumps ove| wrapped
+|r           |
+|the quick br| wrapped
+|own fox jump| wrapped
+|s over      |
+|$           |

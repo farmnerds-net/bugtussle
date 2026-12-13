@@ -4,6 +4,45 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T1, resize with reflow)
+
+- **The primary screen and its scrollback reflow as one document.** A resize
+  joins rows that wrapped because they were too long, re-wraps them at the
+  new width, and keeps every line break the program sent. The last rows of
+  the result are the screen; anything above is scrollback, within its limit.
+  So narrowing pushes text up into the scrollback and widening or growing
+  pulls it back. Blank lines below both the text and the cursor are empty
+  space and are not kept.
+- **Printed spaces are text; erased or untouched cells are not.** A cell now
+  records whether anything was written to it. Both kinds look the same, but
+  on reflow only unwritten cells are dropped from the end of a line. This is
+  what makes a resize there and back restore the screen exactly, including a
+  prompt's trailing space, and a property test holds it to that. The cost: a
+  program that pads lines with real spaces to the full width will see those
+  spaces wrap when the window narrows. Cells with a background colour or
+  other style always count as content.
+- **The cursor stays on its character**, or at the same distance past the
+  end of its line, clamped to the last column. If the text exactly fills a
+  row and the cursor was just after it, the pending-wrap state is kept. If
+  more text lies below the cursor than the new screen can hold, so that the
+  cursor's own line lands in the scrollback, the cursor goes to the top left.
+- **A wide character is never split.** Where one does not fit at the end of
+  a row, the row gets a padding cell that is remembered as padding and
+  dropped at the next reflow or copy, never turned into a space. On a
+  one-column screen wide characters are dropped.
+- **The alternate screen is cut or padded, not reflowed**, per the spec;
+  full-screen programs repaint. The primary screen still reflows underneath
+  it, and the cursor saved by `?1049` is carried through that reflow so it is
+  right when the program exits.
+- **A resize resets the scroll region to the whole screen**, keeps tab stops
+  in the columns that remain and gives new columns the default stops. Saved
+  cursors are clamped into the new size.
+- **Cost.** A resize walks the whole document, scrollback included. That is
+  fine for tests and wrong for the spec's budget of 100,000 lines with no
+  frozen frame; making reflow lazy or incremental is T5 work, with these
+  tests as its safety net.
+- **Golden cases can resize mid-stream** with `\R{COLSxROWS}` in the input.
+
 ## 2026-12-13 (T1, golden screens)
 
 - **Golden cases are pairs of plain-text files** in

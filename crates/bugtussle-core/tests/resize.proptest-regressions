@@ -1,0 +1,11 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc fcaa41e49131590a42ea820ef4a20c9ff9f2f53796ee354cd7a3cca89ff1c7ef # shrinks to text = " 日本", start = (2, 1), sizes = [(2, 2)]
+cc e8261f2b54a886c5b211f72518f360fa8660e7f7a3d0736fd4db730ae3686a64 # shrinks to text = "a 日本日本", start = (8, 1), other = (7, 1)
+cc 89f14117de59500675875f510edcabb5c4e8b71a75ef716374ecb8c5d1e21d50 # shrinks to text = "🙂a  🙂e\u{301}aaaaaaaa🙂aaae\u{301}   日本  ", start = (15, 1), other = (2, 1)
+cc 6a85727ec3a6d3803439e9b98b3dc11f97eef776ff3f3245c5fd8f3d096fadd3 # shrinks to bytes = [], wide = ["🇺", "日"], start = (2, 2), sizes = [(2, 1)], limit = 0
+cc f3948469f28cc42494913512ebb099de24b1fc201ec6b496aeae089aaf5d9661 # shrinks to text = "日本aaaaaa🙂  a aaaaaaaaaaa日本日本日本", start = (8, 1), other = (2, 1)

@@ -1,0 +1,4 @@
+# Widening joins lines that had wrapped, and never joins across a line break.
+size 6x5
+---
+hello wide world\r\nab\r\ncd\R{20x5}

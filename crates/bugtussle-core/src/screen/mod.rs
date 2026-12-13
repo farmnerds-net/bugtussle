@@ -9,11 +9,12 @@
 //! (with wrapping, wide characters and grapheme clusters), the C0 controls,
 //! cursor movement, erasing, inserting and deleting, scrolling and scroll
 //! regions, SGR, tab stops, save and restore cursor, the DEC line-drawing
-//! character set and the alternate screen. Resizing with reflow, left and
+//! character set, the alternate screen and resizing with reflow. Left and
 //! right margins and reports back to the program are not here yet; see
 //! `docs/STATUS.md`.
 
 mod cell;
+mod resize;
 mod sgr;
 
 use std::collections::VecDeque;
@@ -500,7 +501,7 @@ impl Screen {
             *cell = blank.clone();
         }
         if to == self.cols {
-            line.wrapped = false;
+            line.clear_wrap();
         }
         line.fix_wide();
     }
@@ -549,7 +550,7 @@ impl Screen {
         for cell in &mut line.cells[col..col + count] {
             *cell = blank.clone();
         }
-        line.wrapped = false;
+        line.clear_wrap();
         line.fix_wide();
         self.cursor.pending_wrap = false;
     }
@@ -564,7 +565,7 @@ impl Screen {
         for cell in &mut line.cells[cols - count..] {
             *cell = blank.clone();
         }
-        line.wrapped = false;
+        line.clear_wrap();
         line.fix_wide();
         self.cursor.pending_wrap = false;
     }
@@ -635,7 +636,7 @@ impl Screen {
         let cell = Cell::new('E', Style::default(), CellKind::Normal);
         for row in &mut self.grid {
             row.cells.fill(cell.clone());
-            row.wrapped = false;
+            row.clear_wrap();
         }
         self.top = 0;
         self.bottom = self.rows - 1;
@@ -789,7 +790,7 @@ impl Screen {
         let style = self.grid[row].cells[col].style;
         let line = &mut self.grid[row];
         line.cells[col].kind = CellKind::Normal;
-        line.cells[col + 1] = Cell::new(' ', style, CellKind::Normal);
+        line.cells[col + 1] = Cell::unwritten(style);
         self.cursor.col = col + 1;
         self.cursor.pending_wrap = false;
     }
@@ -857,7 +858,9 @@ impl Screen {
     /// Write a character of `width` cells (1 or 2) at the cursor.
     fn put(&mut self, c: char, width: usize) {
         if self.cursor.pending_wrap {
-            self.grid[self.cursor.row].wrapped = true;
+            let line = &mut self.grid[self.cursor.row];
+            line.wrapped = true;
+            line.pad = false;
             self.index();
             self.cursor.col = 0;
         }
@@ -873,6 +876,7 @@ impl Screen {
                 let row = self.cursor.row;
                 self.erase(row, self.cols - 1, self.cols);
                 self.grid[row].wrapped = true;
+                self.grid[row].pad = true;
                 self.index();
                 self.cursor.col = 0;
             }

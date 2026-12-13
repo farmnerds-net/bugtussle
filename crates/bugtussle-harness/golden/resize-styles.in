@@ -1,0 +1,4 @@
+# Styles travel with their text, and a coloured bar wraps like text.
+size 8x4
+---
+ab\e[1;31mcdef\e[mgh\r\n\e[44m\e[K\e[m\R{5x4}

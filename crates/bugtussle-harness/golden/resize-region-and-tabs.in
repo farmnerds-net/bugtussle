@@ -1,0 +1,4 @@
+# A resize resets the scroll region, keeps existing tab stops and gives new columns default ones.
+size 12x6
+---
+\e[2;4rabc\eH\R{20x4}

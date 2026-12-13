@@ -1,0 +1,11 @@
+size 16x4
+cursor 1,3
+pen default
+region 0-3
+modes default
+tabs 8
+--- screen
+|the quick brown |
+|fox             |
+|                |
+|                |

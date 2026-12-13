@@ -1,0 +1,11 @@
+size 20x4
+cursor 0,3
+pen default
+region 0-3
+modes default
+tabs 3,8,16
+--- screen
+|abc                 |
+|                    |
+|                    |
+|                    |

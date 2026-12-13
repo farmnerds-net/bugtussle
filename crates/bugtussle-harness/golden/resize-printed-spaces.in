@@ -1,0 +1,4 @@
+# Spaces the program printed are text and wrap, even at the end of a line; erased cells at the end of a line are not.
+size 10x5
+---
+ab      \r\nabcdefghij\e[2;3H\e[K\r\nend\R{4x5}
