@@ -4,6 +4,45 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T1, fuzzing)
+
+- **Two fuzz targets** in `fuzz/`, a crate outside the main workspace because
+  it needs a nightly toolchain: `parser` (any bytes) and `screen` (a script
+  of output, resizes and reply collection against the whole headless
+  terminal, with `Screen::check_invariants` after every step). A dictionary
+  of escape sequences helps the fuzzer reach deep states.
+- **Tools, versions checked on crates.io:** `cargo-fuzz` 0.13.2 and
+  `libfuzzer-sys` 0.4.13, on `nightly-2026-12-13`. The nightly is pinned by
+  date so a nightly regression cannot turn the job red; it moves by PR. Only
+  the fuzz jobs use nightly. Everything that ships builds on stable.
+- **Ten minutes per commit, as the spec asks:** each target runs for five
+  minutes, in parallel, on every push to `main` and on pull requests that
+  touch the core, the fuzz targets or the fuzz workflow. Pull requests that
+  touch none of those (documentation, harness-only changes) skip it. The
+  push to `main` after every merge always runs it.
+- **The 8-hour gate run is four 2-hour shards**, three on `screen` (which
+  drives the parser too) and one on `parser`. It starts when a branch named
+  `gate/<anything>` is pushed, and its result is the conclusion of four
+  check runs on that commit. A branch push is the trigger because the
+  agent's environment can push branches and read check runs but cannot
+  reach the Actions API to dispatch a workflow or read its logs.
+- **A crash found in CI can be reproduced from the check run alone.**
+  `scripts/fuzz.sh` prints every input the fuzzer saves as an error
+  annotation, base64-encoded. Checked by planting a bug: the script exited
+  non-zero and printed the inputs.
+- **The first local run found a real bug in under five seconds.** After a
+  resize to one column a wide character is dropped, and the next character
+  then tried to join a cluster at the cell written before the resize: an
+  out-of-bounds index, which is a panic. A failing test was written first.
+  The fix replaces two fields that had to agree (a "may join" flag and a
+  cell position) with one optional position that is cleared whenever it
+  could go stale: on any event other than printing, on resize, and when a
+  character is dropped. A debug assertion guards it, and fuzz builds keep
+  debug assertions on.
+- **After the fix:** 6.9 million runs of `screen` over eight minutes and
+  11.6 million runs of `parser` over four minutes, no crash, hang or memory
+  blow-up. These were local runs on two cores, not the gate run.
+
 ## 2026-12-13 (T1, differential tests)
 
 - **New dependencies, dev-only, in `bugtussle-harness`:** `alacritty_terminal`

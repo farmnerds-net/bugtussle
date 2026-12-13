@@ -272,6 +272,6 @@ impl Screen {
         self.rows = rows;
         self.top = 0;
         self.bottom = rows - 1;
-        self.joinable = false;
+        self.last_put = None;
     }
 }

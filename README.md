@@ -28,6 +28,8 @@ written spec, with every gate checked by machines rather than by eye.
 | `bugtussle-app` | The `bugtussle` binary: window, event loop, config |
 | `bugtussle-harness` | Golden screens, real-app driver, differential tests, session replay |
 
+Fuzz targets live in `fuzz/`, outside the workspace (they need a nightly toolchain); see [fuzz/README.md](fuzz/README.md).
+
 ## Building
 
 ```sh

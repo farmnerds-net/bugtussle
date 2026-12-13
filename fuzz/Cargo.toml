@@ -1,0 +1,36 @@
+[package]
+name = "bugtussle-fuzz"
+description = "Fuzz targets for the BugTussle terminal core. Run with cargo-fuzz on a nightly toolchain."
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+bugtussle-core = { path = "../crates/bugtussle-core" }
+libfuzzer-sys = "0.4"
+
+# The fuzz crate is its own workspace: it needs a nightly toolchain and a
+# sanitizer runtime, which the main workspace must not.
+[workspace]
+members = ["."]
+
+[profile.release]
+debug = "line-tables-only"
+
+[[bin]]
+name = "parser"
+path = "fuzz_targets/parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "screen"
+path = "fuzz_targets/screen.rs"
+test = false
+doc = false
+bench = false

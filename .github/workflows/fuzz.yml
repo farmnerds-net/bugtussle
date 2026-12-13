@@ -1,0 +1,108 @@
+name: Fuzz
+
+# Two modes, both on GitHub's hosted standard runners:
+#
+# - Quick: each target for 5 minutes (10 minutes of fuzzing per commit, as the
+#   spec asks) on every push to main and on pull requests that touch the core
+#   or the fuzz targets.
+# - Gate: the 8-hour run a milestone gate needs, as four 2-hour shards in
+#   parallel. It runs when a branch named gate/<anything> is pushed. A branch
+#   push is used because it needs no access to the Actions API: push the
+#   commit to be tested as gate/<name> and read its check runs.
+
+on:
+  push:
+    branches: [main, "gate/**"]
+  pull_request:
+    paths:
+      - "crates/bugtussle-core/**"
+      - "fuzz/**"
+      - "scripts/fuzz.sh"
+      - ".github/workflows/fuzz.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Fuzzing needs nightly for the sanitizer flags. The date is pinned so a
+  # nightly regression cannot turn the job red; it moves by PR.
+  FUZZ_TOOLCHAIN: nightly-2026-12-13
+  CARGO_FUZZ_VERSION: 0.13.2
+
+jobs:
+  quick:
+    name: fuzz (${{ matrix.target }}, 5 min)
+    if: ${{ !startsWith(github.ref, 'refs/heads/gate/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [parser, screen]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the toolchains
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup toolchain install "$FUZZ_TOOLCHAIN" --profile minimal
+      - name: Cache cargo-fuzz
+        id: cargo-fuzz
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-fuzz
+          key: cargo-fuzz-${{ runner.os }}-${{ env.CARGO_FUZZ_VERSION }}
+      - name: Install cargo-fuzz
+        if: steps.cargo-fuzz.outputs.cache-hit != 'true'
+        run: cargo install cargo-fuzz --locked --version "$CARGO_FUZZ_VERSION"
+      - name: Restore the corpus
+        uses: actions/cache@v4
+        with:
+          path: fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.target }}-
+      - name: Fuzz
+        run: scripts/fuzz.sh "${{ matrix.target }}" 300
+
+  gate:
+    name: fuzz gate (shard ${{ matrix.shard }}, ${{ matrix.target }}, 2 h)
+    if: ${{ startsWith(github.ref, 'refs/heads/gate/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The screen target drives the parser too, so it gets three of
+          # the four shards.
+          - { shard: 1, target: screen }
+          - { shard: 2, target: screen }
+          - { shard: 3, target: screen }
+          - { shard: 4, target: parser }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the toolchains
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup toolchain install "$FUZZ_TOOLCHAIN" --profile minimal
+      - name: Cache cargo-fuzz
+        id: cargo-fuzz
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-fuzz
+          key: cargo-fuzz-${{ runner.os }}-${{ env.CARGO_FUZZ_VERSION }}
+      - name: Install cargo-fuzz
+        if: steps.cargo-fuzz.outputs.cache-hit != 'true'
+        run: cargo install cargo-fuzz --locked --version "$CARGO_FUZZ_VERSION"
+      - name: Restore the corpus
+        uses: actions/cache@v4
+        with:
+          path: fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-gate-${{ matrix.shard }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.target }}-
+      - name: Fuzz for two hours
+        run: scripts/fuzz.sh "${{ matrix.target }}" 7200

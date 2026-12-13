@@ -168,11 +168,10 @@ pub struct Screen {
 
     /// The last character printed, for REP.
     last_printed: Option<char>,
-    /// The previous event was a printed character, so the next one may join
-    /// its grapheme cluster.
-    joinable: bool,
-    /// Where the last printed character was written. Meaningful only while
-    /// `joinable` is set.
+    /// The cell the last printed character was written to, while the next
+    /// character may still join its grapheme cluster. Any event other than
+    /// printing clears it, and so does a character that was dropped rather
+    /// than written.
     last_put: Option<(usize, usize)>,
     ambiguous_wide: bool,
 
@@ -217,7 +216,6 @@ impl Screen {
             charsets: [Charset::Ascii; 2],
             active_charset: 0,
             last_printed: None,
-            joinable: false,
             last_put: None,
             ambiguous_wide: false,
             scrollback: VecDeque::new(),
@@ -782,10 +780,13 @@ impl Screen {
     /// The cell a combining character attaches to: the one just printed,
     /// or, after anything else has happened, the one before the cursor.
     fn previous_cell(&self) -> Option<(usize, usize)> {
-        if self.joinable && self.last_put.is_some() {
+        if let Some((row, col)) = self.last_put {
             // Not always the cell left of the cursor: with autowrap off the
             // cursor stays on the last column after printing there.
-            return self.last_put;
+            debug_assert!(row < self.rows && col < self.cols, "stale cluster cell");
+            if row < self.rows && col < self.cols {
+                return Some((row, col));
+            }
         }
         let row = self.cursor.row;
         let mut col = if self.cursor.pending_wrap {
@@ -894,6 +895,9 @@ impl Screen {
 
     /// Write a character of `width` cells (1 or 2) at the cursor.
     fn put(&mut self, c: char, width: usize) {
+        // Until the character is actually written there is no cluster for
+        // the next one to join: it may be dropped below.
+        self.last_put = None;
         if self.cursor.pending_wrap {
             let line = &mut self.grid[self.cursor.row];
             line.wrapped = true;
@@ -951,7 +955,7 @@ impl Screen {
                 self.attach(c);
                 return;
             }
-            if self.joinable && self.join(c) {
+            if self.last_put.is_some() && self.join(c) {
                 return;
             }
         }
@@ -968,11 +972,10 @@ impl Perform for Screen {
     fn print(&mut self, c: char) {
         let c = self.map_charset(c);
         self.print_char(c);
-        self.joinable = true;
     }
 
     fn execute(&mut self, byte: u8) {
-        self.joinable = false;
+        self.last_put = None;
         match byte {
             0x07 => self.bell_count = self.bell_count.saturating_add(1),
             0x08 => self.move_left(1),
@@ -991,7 +994,7 @@ impl Perform for Screen {
     }
 
     fn esc_dispatch(&mut self, intermediates: &[u8], ignore: bool, byte: u8) {
-        self.joinable = false;
+        self.last_put = None;
         if ignore {
             return;
         }
@@ -1024,7 +1027,7 @@ impl Perform for Screen {
     }
 
     fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], ignore: bool, action: u8) {
-        self.joinable = false;
+        self.last_put = None;
         if ignore {
             return;
         }
@@ -1124,7 +1127,7 @@ impl Perform for Screen {
     }
 
     fn osc_dispatch(&mut self, data: &[u8], _bell_terminated: bool) {
-        self.joinable = false;
+        self.last_put = None;
         let (command, rest) = match data.iter().position(|&byte| byte == b';') {
             Some(index) => (&data[..index], &data[index + 1..]),
             None => (data, &[][..]),
@@ -1144,7 +1147,7 @@ impl Perform for Screen {
     }
 
     fn hook(&mut self, _params: &Params, intermediates: &[u8], ignore: bool, action: u8) {
-        self.joinable = false;
+        self.last_put = None;
         self.dcs_start(intermediates, ignore, action);
     }
 
