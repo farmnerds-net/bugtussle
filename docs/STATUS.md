@@ -56,6 +56,12 @@ None of these block work; everything below is worked around until done.
    publish job fails with a permissions error, set Settings → Actions →
    General → Workflow permissions to "Read and write".
 
+5. **Push the milestone tags.** The agent's environment is not allowed to
+   push tags, so the pre-release for each passed gate waits for one command
+   from any clone: `git fetch && git tag v0.0.0 origin/main && git push origin
+   v0.0.0` (T0). The Release workflow then builds and publishes it. Tags owed:
+   `v0.0.0` at merge commit of PR #4.
+
 ## Skipped desktop tests (waiting on the VM)
 
 None yet. T0 and T1 have no desktop-level tests.
