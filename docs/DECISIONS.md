@@ -29,16 +29,22 @@ not repeated here; this file holds everything decided after that.
   `clippy::expect_used`, `dbg!` and `todo!`; tests are exempt from the
   unwrap/expect rule via `clippy.toml`. The PTY crate will opt in to `unsafe`
   when it needs OS calls (T2), per working rule 11.
-- **CI uses first-party actions only**, by major version tag
-  (`actions/checkout@v4`, `actions/cache@v4`, `actions/upload-artifact@v4`,
-  `actions/download-artifact@v4`). No third-party actions, so there is no
-  outside code to audit in the pipeline. The toolchain is installed by the
+- **CI uses first-party actions only**: `actions/checkout`, pinned by commit
+  SHA to v7.0.1, and `actions/cache@v4`. No third-party actions, so there is
+  no outside code to audit in the pipeline. The toolchain is installed by the
   runner's own rustup from `rust-toolchain.toml`.
+- **`actions/checkout` must be v7.0.1 or newer.** This repository uses Git's
+  SHA-256 object format. `actions/checkout@v4` cannot fetch from it: the first
+  CI run of the T0 redo failed on all three jobs with "couldn't find remote
+  ref" for the 64-character commit id. The v7.0.1 SHA is the one PRs #1 to #3
+  ran green with. Any other action that fetches Git objects needs the same
+  check before it is added.
 - **`LICENSE` became `LICENSE-MIT`, and `LICENSE-APACHE` was added**, the
   conventional layout for a dual MIT OR Apache-2.0 Rust project.
 - **Milestone pre-releases are numbered `v0.<n>.0` for milestone T<n>**, so
   T0 is `v0.0.0`. A tag push runs `.github/workflows/release.yml`, which
-  builds unsigned Windows and Linux binaries and attaches them.
+  builds unsigned Windows and Linux binaries and attaches them with the
+  runner's `gh`, so no artifact actions are involved.
 - **Dependencies added at T0** (versions resolved from the crates.io index
   and pinned in `Cargo.lock`): `anyhow` (errors at the binary edge, per the
   spec), `tracing` and `tracing-subscriber` (logging, per the spec). All

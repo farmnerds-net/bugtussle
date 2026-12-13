@@ -2,29 +2,46 @@ name: Release
 
 # Runs when a version tag is pushed. v0.x tags are milestone pre-releases
 # with unsigned builds (spec, working rule 9); v1.0.0 is tagged at T6.
+# Hosted standard runners only.
 
 on:
   push:
     tags: ["v*"]
 
 permissions:
-  contents: read
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  GH_TOKEN: ${{ github.token }}
+  TAG: ${{ github.ref_name }}
 
 jobs:
+  create:
+    name: create release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Create the release
+        run: |
+          flags=()
+          case "$TAG" in v0.*|*-*) flags+=(--prerelease) ;; esac
+          notes="docs/reports/T$(echo "$TAG" | sed -nE 's/^v0\.([0-9]+)\.0$/\1/p').md"
+          if [ -f "$notes" ]; then flags+=(--notes-file "$notes"); else flags+=(--generate-notes); fi
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "BugTussle $TAG" "${flags[@]}"
+
   build:
     name: build (${{ matrix.os }})
+    needs: create
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            artifact: bugtussle-${{ github.ref_name }}-windows-x64.zip
-          - os: ubuntu-latest
-            artifact: bugtussle-${{ github.ref_name }}-linux-x64.tar.gz
+        os: [windows-latest, ubuntu-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install the pinned toolchain
         shell: bash
         run: rustup show active-toolchain || rustup toolchain install
@@ -32,41 +49,16 @@ jobs:
         run: cargo test --workspace --locked
       - name: Build
         run: cargo build --release --locked -p bugtussle-app
-      - name: Package (Windows)
+      - name: Package and upload (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Compress-Archive -Path target/release/bugtussle.exe, LICENSE-MIT, LICENSE-APACHE, README.md -DestinationPath ${{ matrix.artifact }}
-      - name: Package (Linux)
-        if: runner.os == 'Linux'
-        run: tar -czf ${{ matrix.artifact }} -C target/release bugtussle -C ../.. LICENSE-MIT LICENSE-APACHE README.md
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.artifact }}
-          path: ${{ matrix.artifact }}
-          if-no-files-found: error
-
-  publish:
-    name: publish
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-          merge-multiple: true
-      - name: Create the GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: |
-          flags=()
-          case "$TAG" in v0.*|*-*) flags+=(--prerelease) ;; esac
-          notes="docs/reports/${TAG}.md"
-          milestone="docs/reports/T$(echo "$TAG" | sed -E 's/^v0\.([0-9]+)\.0$/\1/').md"
-          if [ -f "$milestone" ]; then notes="$milestone"; fi
-          if [ -f "$notes" ]; then flags+=(--notes-file "$notes"); else flags+=(--generate-notes); fi
-          gh release create "$TAG" dist/* --title "BugTussle $TAG" "${flags[@]}"
+          $name = "bugtussle-$env:TAG-windows-x64.zip"
+          Compress-Archive -Path target/release/bugtussle.exe, LICENSE-MIT, LICENSE-APACHE, README.md -DestinationPath $name
+          gh release upload $env:TAG $name --clobber
+      - name: Package and upload (Linux)
+        run: |
+          name="bugtussle-$TAG-linux-x64.tar.gz"
+          tar -czf "$name" -C target/release bugtussle -C ../.. LICENSE-MIT LICENSE-APACHE README.md
+          gh release upload "$TAG" "$name" --clobber
+        if: runner.os == 'Linux'
