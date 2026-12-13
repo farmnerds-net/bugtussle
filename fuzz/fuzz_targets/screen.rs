@@ -103,6 +103,9 @@ fuzz_target!(|data: &[u8]| {
     // Half the runs let programs read the clipboard, so that path and its
     // replies are exercised too. It is off by default.
     term.screen_mut().set_clipboard_read(limit & 0x80 != 0);
+    // Likewise checksum reports, which read the screen back and are off by
+    // default.
+    term.screen_mut().set_checksum_reports(limit & 0x40 != 0);
 
     let mut rest = script;
     while !rest.is_empty() {

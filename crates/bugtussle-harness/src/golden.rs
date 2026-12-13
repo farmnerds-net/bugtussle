@@ -27,6 +27,8 @@ pub struct Case {
     pub ambiguous_wide: bool,
     /// Scrollback limit, when the case sets one.
     pub scrollback: Option<usize>,
+    /// Answer checksum requests (DECRQCRA), which are refused by default.
+    pub checksum_reports: bool,
     /// What happens, in order: output from the program, and resizes.
     pub steps: Vec<Step>,
 }
@@ -49,13 +51,15 @@ impl Case {
     /// Parse a case file.
     ///
     /// The header is one directive per line, with `#` starting a comment:
-    /// `size COLSxROWS` (required), `ambiguous wide`, `scrollback LINES`. A
+    /// `size COLSxROWS` (required), `ambiguous wide`, `scrollback LINES`,
+    /// `checksum reports`. A
     /// line holding only `---` ends the header. Everything after it is the
     /// input, in the notation [`parse_steps`] reads.
     pub fn parse(text: &str) -> Result<Self, String> {
         let mut size = None;
         let mut ambiguous_wide = false;
         let mut scrollback = None;
+        let mut checksum_reports = false;
         let mut lines = text.split_inclusive('\n');
         let mut consumed = 0;
         let mut ended = false;
@@ -82,6 +86,8 @@ impl Case {
                 size = Some((parse(cols)?, parse(rows)?));
             } else if line == "ambiguous wide" {
                 ambiguous_wide = true;
+            } else if line == "checksum reports" {
+                checksum_reports = true;
             } else if let Some(rest) = line.strip_prefix("scrollback ") {
                 scrollback = Some(
                     rest.trim()
@@ -104,6 +110,7 @@ impl Case {
             rows,
             ambiguous_wide,
             scrollback,
+            checksum_reports,
             steps: parse_steps(&text[consumed..])?,
         })
     }
@@ -112,6 +119,8 @@ impl Case {
     pub fn run(&self) -> Terminal {
         let mut term = Terminal::new(self.cols, self.rows);
         term.screen_mut().set_ambiguous_wide(self.ambiguous_wide);
+        term.screen_mut()
+            .set_checksum_reports(self.checksum_reports);
         if let Some(limit) = self.scrollback {
             term.screen_mut().set_scrollback_limit(limit);
         }
@@ -555,6 +564,9 @@ pub fn snapshot(term: &Terminal) -> String {
     if screen.bell_count() > 0 {
         let _ = writeln!(out, "bells {}", screen.bell_count());
     }
+    if screen.checksum_extension() != 0 {
+        let _ = writeln!(out, "checksum-extension {}", screen.checksum_extension());
+    }
     if screen.cursor_style() != 0 {
         let _ = writeln!(out, "cursor-style {}", screen.cursor_style());
     }
@@ -670,8 +682,12 @@ mod tests {
 
     #[test]
     fn case_parses_header_and_input() {
-        let case = Case::parse("# a comment\nsize 12x3\nambiguous wide\nscrollback 5\n---\nhi\\n")
-            .unwrap();
+        let case = Case::parse(
+            "# a comment\nsize 12x3\nambiguous wide\nscrollback 5\nchecksum reports\n---\nhi\\n",
+        )
+        .unwrap();
+        assert!(case.checksum_reports);
+        assert!(!Case::parse("size 12x3\n---\n").unwrap().checksum_reports);
         assert_eq!((case.cols, case.rows), (12, 3));
         assert!(case.ambiguous_wide);
         assert_eq!(case.scrollback, Some(5));

@@ -1,0 +1,9 @@
+# DECRQCRA in DEC's form: each written cell adds its character and video
+# attributes, untouched cells add nothing, and the sum is negated.
+# Asked in turn: bold "a" alone; the three written cells of row 1; the
+# untouched second row; everything (an id and page with no rectangle after
+# them would be read as the top and left, so a third parameter is given).
+size 8x2
+checksum reports
+---
+\e[1ma\e[m b\e[1;1;1;1;1;1*y\e[2;1;1;1;1;3*y\e[3;1;2;1;2;8*y\e[4;1;0*y

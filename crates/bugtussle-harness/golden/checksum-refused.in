@@ -1,0 +1,6 @@
+# DECRQCRA reads the screen back, so it is refused unless the application
+# allows it. The request leaves no trace; selecting a form is harmless and
+# is remembered.
+size 8x2
+---
+secret\e[9;1;1;1;1;8*y\e[5#y

@@ -1,0 +1,10 @@
+size 8x2
+cursor 0,6
+pen default
+region 0-1
+modes default
+tabs none
+checksum-extension 5
+--- screen
+|secret  |
+|        |
