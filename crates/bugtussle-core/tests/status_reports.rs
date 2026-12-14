@@ -98,7 +98,7 @@ fn in_origin_mode_the_cursor_position_counts_from_both_margins() {
     assert_eq!(replies(&format!("{margins}\x1b[2;3H\x1b[6n")), "\x1b[2;3R");
     assert_eq!(
         replies(&format!("{margins}\x1b[2;3H\x1b[?6n")),
-        "\x1b[?2;3R"
+        "\x1b[?2;3;1R"
     );
     // Out of origin mode it counts from the screen's corner.
     assert_eq!(

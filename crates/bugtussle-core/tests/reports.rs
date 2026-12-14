@@ -51,7 +51,13 @@ fn cursor_position_report_is_relative_in_origin_mode() {
 
 #[test]
 fn dec_cursor_position_report_carries_the_private_marker() {
-    assert_eq!(replies("\x1b[3;7H\x1b[?6n"), "\x1b[?3;7R");
+    // DECXCPR adds the page, always 1, as a VT330 or later does.
+    assert_eq!(replies("\x1b[3;7H\x1b[?6n"), "\x1b[?3;7;1R");
+    assert_eq!(replies("\x1b[63\"p\x1b[3;7H\x1b[?6n"), "\x1b[?3;7;1R");
+    assert_eq!(replies("\x1b[62\"p\x1b[3;7H\x1b[?6n"), "\x1b[?3;7R");
+    assert_eq!(replies("\x1b[61\"p\x1b[3;7H\x1b[?6n"), "\x1b[?3;7R");
+    // The plain report never has one.
+    assert_eq!(replies("\x1b[3;7H\x1b[6n"), "\x1b[3;7R");
 }
 
 #[test]
@@ -65,32 +71,29 @@ fn unknown_status_requests_get_no_reply() {
 
 #[test]
 fn primary_device_attributes() {
-    assert_eq!(replies("\x1b[c"), "\x1b[?62;22c");
-    assert_eq!(replies("\x1b[0c"), "\x1b[?62;22c");
-    assert_eq!(replies("\x1bZ"), "\x1b[?62;22c");
+    // A level-5 terminal with what BugTussle has of xterm's list: 132
+    // columns (1), selective erase (6), horizontal scrolling (21), colour
+    // (22) and rectangular editing (28). Not claimed: a printer (2),
+    // user-defined keys (8), national character sets (9), the technical
+    // set (15), a locator (16, 29), state interrogation (17), windows (18).
+    let attributes = "\x1b[?65;1;6;21;22;28c";
+    assert_eq!(replies("\x1b[c"), attributes);
+    assert_eq!(replies("\x1b[0c"), attributes);
+    assert_eq!(replies("\x1bZ"), attributes);
     assert_eq!(replies("\x1b[1c"), "");
+    // The answer says what the terminal is, not the level it is set to.
+    assert_eq!(replies("\x1b[62\"p\x1b[c"), attributes);
 }
 
 #[test]
 fn secondary_device_attributes() {
-    let reply = replies("\x1b[>c");
-    assert_eq!(reply, replies("\x1b[>0c"));
-    let inner = reply
-        .strip_prefix("\x1b[>")
-        .and_then(|rest| rest.strip_suffix('c'))
-        .expect("CSI > ... c");
-    let fields: Vec<u32> = inner
-        .split(';')
-        .map(|field| field.parse().unwrap())
-        .collect();
-    assert_eq!(fields.len(), 3);
-    assert_eq!(fields[0], 1, "terminal type: VT220");
-    assert_eq!(fields[2], 0, "ROM cartridge: always zero");
-    // The firmware version is the crate version as one number.
-    let expected = bugtussle_core::VERSION.split('.').fold(0, |number, part| {
-        number * 100 + part.parse::<u32>().unwrap()
-    });
-    assert_eq!(fields[1], expected);
+    // A VT520 (64), as the terminal starts at level 5; the patch level of
+    // the xterm the core is checked against, since programs that see
+    // `TERM=xterm-256color` read this number as an xterm patch level (vim
+    // asks the terminal for its key codes only when it is high enough); no
+    // ROM cartridge.
+    assert_eq!(replies("\x1b[>c"), "\x1b[>64;414;0c");
+    assert_eq!(replies("\x1b[>0c"), "\x1b[>64;414;0c");
     assert_eq!(replies("\x1b[>1c"), "");
 }
 

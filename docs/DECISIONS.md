@@ -4,6 +4,52 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-14 (T2, device attributes)
+
+- **Secondary device attributes are `CSI > 64 ; 414 ; 0 c`.** 64 is a
+  VT520, which matches the conformance level the terminal starts at. 414
+  is the patch level of the xterm whose source the core is checked
+  against, kept as one constant to raise when the core is checked against
+  a newer xterm. A program that sees `TERM=xterm-256color` reads the
+  number as an xterm patch level, and esctest2 checks that it looks like
+  one (314 to 999). T1 sent the crate version as a number, 100 for 0.1.0,
+  which says nothing true in those terms. XTVERSION (`CSI > q`) still
+  says "BugTussle" and the real version, for programs that want to know
+  who they are talking to.
+- **What vim 9.1 does with it, recorded on a real pseudo-terminal** with
+  both answers. It sends `CSI > c` at startup either way. With 414 it
+  goes on to ask for 37 capabilities with XTGETTCAP (the number
+  of colours and its key codes) and for the cursor style with DECRQSS;
+  with 100 it asks for neither. BugTussle answers the colours and the
+  cursor style, and "not known" for the keys until the input encoder
+  exists, which leaves vim with the key codes of its terminfo entry. Its
+  choice of mouse protocol is SGR with either answer. (An earlier draft
+  of this entry said the number decides that; the recording says it does
+  not.)
+- **What the number may promise that BugTussle does not have:** vim sends
+  `CSI > 4 ; 2 m` (modifyOtherKeys) whatever the version, and asks for it
+  back with `CSI ? 4 m`. Neither is answered today, and vim carries on
+  with ordinary keys. Whether to implement modifyOtherKeys is decided
+  with the input encoder; the spec asks for the kitty keyboard protocol,
+  not this. Other programs that read the number have not been run yet;
+  the real-app scripts are where a bad effect would show.
+- **Primary device attributes are `CSI ? 65 ; 1 ; 6 ; 21 ; 22 ; 28 c`**: a
+  level-5 terminal with 132 columns, selective erase, horizontal
+  scrolling, ANSI colour and rectangular editing. These are the entries
+  of xterm's list for a VT520 that BugTussle has. Left out because
+  BugTussle does not have them: printer (2), user-defined keys (8),
+  national replacement character sets (9), the DEC technical set (15),
+  locator (16, 29), terminal state interrogation (17) and user windows
+  (18). Like xterm's, the answer says what the terminal is and does not
+  change with DECSCL. `ESC Z` gets the same answer.
+- **esctest2's two primary-attribute tests are skipped** with that
+  reason: they pass only for a terminal that claims xterm's whole list.
+  This is the outcome foreseen on 2026-12-13 (conformance level).
+- **DECXCPR ends with the page number, 1, from level 3**, which is
+  xterm's rule for a terminal that is a VT330 or later.
+- This settles T1's open assumption about the version number, and empties
+  the esctest2 failing list.
+
 ## 2026-12-14 (T2, carriage return and cursor restore with margins)
 
 - **A carriage return from right of the right margin goes to the first

@@ -13,7 +13,7 @@ T0's is in [docs/reports/T0.md](reports/T0.md).
 
 | T2 gate item | State |
 | --- | --- |
-| esctest2: live on Linux; on Windows the recorded run replayed into the core with identical replies and screens; every skip listed with a reason | Linux: runs in CI on every pull request. 572 pass, 5 fail, 37 are set aside by esctest2 itself, 26 skipped with reasons (`esctest2/skipped.txt`). Windows: the recorder and the replay job are not built yet |
+| esctest2: live on Linux; on Windows the recorded run replayed into the core with identical replies and screens; every skip listed with a reason | Linux: runs in CI on every pull request. 575 pass, none fail, 37 are set aside by esctest2 itself, 28 skipped with reasons (`esctest2/skipped.txt`). Windows: the recorder and the replay job are not built yet |
 | Every real-app script passes on Linux and Windows, headless | Not started |
 | Still no renderer code | Enforced in CI |
 
@@ -21,14 +21,14 @@ J.D. settled how esctest2 counts on Windows (2026-12-13): record the Linux run, 
 
 | T2 work item | State |
 | --- | --- |
-| Walk the spec's "v1 must" table against the code and list what is missing | Not started |
+| Walk the spec's "v1 must" table against the code and list what is missing | Done (2026-12-14). Everything the table asks of the screen is there and tested: controls, escape sequences, cursor and editing, margins, SGR, the private modes, reports, OSC, Unicode, resize. Missing are the three rows that go the other way, from the user to the program: keyboard encoding, mouse encoding (the modes are tracked), and selection. They are the next three items |
 | Selection in the core | Not started |
 | Input encoder: xterm legacy keys, application cursor and keypad modes, the kitty keyboard protocol, focus events, bracketed paste with escapes stripped | Not started |
 | Mouse reporting in the encodings the spec lists | Modes are tracked; encoding not started |
 | `bugtussle-pty`: ConPTY on Windows, the Unix PTY elsewhere | Unix PTY done and tested with real programs on Linux; ConPTY next |
 | esctest2 runner in the harness, run from CI at a pinned commit (it is GPL: run as a program, never copied) | Done. The failing tests are listed in `crates/bugtussle-harness/esctest2/failing.txt`, which may only shrink |
 | esctest2 on Windows: record the Linux run (bytes sent, replies, screens) and replay it into the core in the Windows job | Not started |
-| Work the esctest2 failing list down to nothing | 5 to go (281 at the start). Done: soft reset, window operations and titles, conformance level, 132-column mode, mode reports, reverse wrap, protected characters and the selective erases, all the rectangle operations, the SGR report, the column operations, the special colours, the DEC status reports, saving and restoring private modes, and carriage return with left and right margins. 26 tests are on the skip list, each with its reason: 21 set colours in X11's colour-management spaces (CIELab and the like), whose results come from the X server, and 4 ask for a printer, national character sets and a Hebrew keyboard to be reported as present, and 1 expects of NEL what xterm's source and another esctest2 test contradict. Left: the four device-attribute tests and the keyboard status report, which wait for a decision on what to claim (see DECISIONS, 2026-12-13, conformance level) |
+| Work the esctest2 failing list down to nothing | Done: the list is empty (281 at the start), and 575 tests pass. 28 tests are on the skip list, each with its reason: 21 set colours in X11's colour-management spaces (CIELab and the like), whose results come from the X server; 4 ask for a printer, national character sets and a Hebrew keyboard to be reported as present; 2 ask for xterm's whole list of device attributes, with a printer, a locator and character sets BugTussle does not have; and 1 expects of NEL what xterm's source and another esctest2 test contradict |
 | Real-app scripts (the spec's list of programs) driving a real PTY | The driver is in place (`harness::session`); no scripts yet |
 | Recorded-session replay | Not started |
 | vttest, scripted where possible | Not started |
@@ -73,6 +73,7 @@ faster scrolling (T5), a palette-changed signal for the renderer (T3).
 - The Release workflow has run end to end (2026-12-13, on J.D.'s tag pushes): it created the releases and attached Windows and Linux builds.
 - Tags and releases put right by J.D. (2026-12-13): `v0.0.0` on `577c885`, `v0.1.0` on `66bcd73`, both published with builds and their reports as notes.
 - Release workflow: a draft left behind by a moved tag is published again, not reused as a draft. The logic moved to `scripts/release-create.sh`, tested in CI against a stand-in for `gh`.
+- T2: device attributes settled. BugTussle answers as a VT520 with the features it has, and gives xterm's patch level 414 as its version, as programs expecting an xterm read that number. DECXCPR reports the page. The esctest2 failing list is empty.
 - T2: carriage return from right of the right margin goes to the first column, as xterm's does; a cursor restored in origin mode stops at the right and bottom margins. `SM_LNM_LR` passes and the NEL test that contradicts it is skipped with the reason: 5 left.
 - T2: the DEC status reports (printer, user-defined keys, keyboard, locator, macro space, memory checksum, data integrity, sessions), the cursor position report counted from the left margin in origin mode, HPA addressed as CHA is, and saving and restoring private modes (XTSAVE, XTRESTORE). 13 more esctest2 tests pass: 6 left.
 - T2: xterm's special colours (OSC 5, OSC 105, and OSC 4 and 104 past 255) and XTGETTCAP for the number of colours, the terminal's name and direct colour. 6 more esctest2 tests pass and 21 are skipped as X11-only: 19 left.
@@ -105,6 +106,8 @@ Every test or golden screen whose expected output changed after it was merged, f
 | Core test `absolute_columns_count_from_the_left_margin_only_in_origin_mode` (margins), its HPA line | In origin mode HPA now counts from the left margin and stops at the right one, as CHA does. Before, it counted from the edge of the screen | The old line was written from the name of esctest2's `HPA_IgnoresOriginMode`. That test reads the column back with a cursor position report, and passed only because the report did not count from the left margin in origin mode either. xterm does both (`CursorSet` and the CPR case in `charproc.c`, patch 414), and esctest2's `CHA_`, `CUP_` and `HVP_RespectsOriginMode` need the report to |
 | Core test `unknown_status_requests_get_no_reply` and golden `report-unknown-requests` | The status request given as one BugTussle does not answer is now `CSI ? 16 n`, not `CSI ? 15 n` | `CSI ? 15 n` asks for the printer's status and is now answered ("no printer"), as xterm answers it. The point of the test is unchanged |
 | Core test `carriage_return_goes_to_the_left_margin_from_inside` (margins), its last line, now in `carriage_return_goes_to_the_screen_edge_from_right_of_the_right_margin` | A carriage return from right of the right margin now goes to the first column. Before, it went to the left margin | T1 took "at or right of the left margin" from esctest2's CR tests, none of which starts right of the right margin. xterm's `CarriageReturn` (`cursor.c`, patch 414, default `marginOptions` 7) returns to the first column from there, and esctest2's `SM_LNM_LR` expects it |
+| Core tests `primary_device_attributes` and `secondary_device_attributes`, and golden `report-device` | Primary device attributes are now `?65;1;6;21;22;28` (were `?62;22`); secondary are `>64;414;0` (were `>1;` and the crate version as a number) | T1 left both as an open assumption. A VT220 answer contradicted the level 5 the terminal starts at, and the crate version is read by programs as an xterm patch level, which it is not. See DECISIONS, 2026-12-14, device attributes |
+| Core tests `dec_cursor_position_report_carries_the_private_marker` and `in_origin_mode_the_cursor_position_counts_from_both_margins`, and golden `report-cursor-position` | DECXCPR (`CSI ? 6 n`) now ends with the page number, 1, from level 3 on | xterm adds it for a VT330 or later, and esctest2's `DECDSR_DECXCPR` expects it of a terminal whose secondary attributes say VT520. Left out in the status-reports change until the device attributes were settled |
 
 ## Parked
 
