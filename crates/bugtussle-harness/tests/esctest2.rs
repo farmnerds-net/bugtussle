@@ -13,7 +13,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use bugtussle_core::screen::{
-    CHECKSUM_NO_ATTRIBUTES, CHECKSUM_NO_TRIM, CHECKSUM_POSITIVE, CHECKSUM_WHOLE_CHARACTER,
+    CHECKSUM_NO_ATTRIBUTES, CHECKSUM_NO_TRIM, CHECKSUM_POSITIVE, CHECKSUM_WHOLE_CHARACTER, Rgb,
+    Theme,
 };
 use bugtussle_harness::esctest2::{
     COMMIT, compare, include_pattern, parse_failing, parse_log, parse_skipped, report, shrink,
@@ -97,6 +98,14 @@ fn esctest2_agrees_with_the_lists() {
     // off by default too.
     session.open_clipboards();
     let screen = session.terminal_mut().screen_mut();
+    // The suite takes the text and background colours to be xterm's own
+    // defaults, black on white: before each test it sets them to exactly
+    // that, and one test expects a reset to bring the same colours back.
+    screen.set_theme(Theme {
+        foreground: Rgb::new(0x00, 0x00, 0x00),
+        background: Rgb::new(0xff, 0xff, 0xff),
+        ..Theme::default()
+    });
     screen.set_title_reports(true);
     // The suite reads the screen through checksum reports, in the form its
     // README has xterm configured for (`checksumExtension: 23`).

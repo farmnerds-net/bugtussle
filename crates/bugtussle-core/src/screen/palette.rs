@@ -218,12 +218,46 @@ impl Dynamic {
     }
 }
 
+/// One of xterm's five "special" colours: a colour to draw text with an
+/// attribute in, in place of the attribute. xterm uses one only when the
+/// matching resource says so, which none does by default; BugTussle keeps
+/// and reports them and does not draw with them. In OSC 5 they are numbered
+/// 0 to 4, and in OSC 4 they follow the 256 colours.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Special {
+    /// For bold text: 0.
+    Bold,
+    /// For underlined text: 1.
+    Underline,
+    /// For blinking text: 2.
+    Blink,
+    /// For reversed text: 3.
+    Reverse,
+    /// For italic text: 4.
+    Italic,
+}
+
+impl Special {
+    /// The special colour with this number in OSC 5.
+    pub(crate) fn from_number(number: u32) -> Option<Self> {
+        match number {
+            0 => Some(Self::Bold),
+            1 => Some(Self::Underline),
+            2 => Some(Self::Blink),
+            3 => Some(Self::Reverse),
+            4 => Some(Self::Italic),
+            _ => None,
+        }
+    }
+}
+
 /// The colours in effect: the theme, with any changes programs have made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Palette {
     theme: Theme,
     indexed: Box<[Option<Rgb>; 256]>,
     dynamic: [Option<Rgb>; 3],
+    special: [Option<Rgb>; 5],
 }
 
 impl Default for Palette {
@@ -239,6 +273,7 @@ impl Palette {
             theme,
             indexed: Box::new([None; 256]),
             dynamic: [None; 3],
+            special: [None; 5],
         }
     }
 
@@ -267,6 +302,12 @@ impl Palette {
         })
     }
 
+    /// One of the special colours as it currently is. Until a program
+    /// sets one it is the text colour, as xterm's resources have it.
+    pub fn special(&self, which: Special) -> Rgb {
+        self.special[which as usize].unwrap_or_else(|| self.foreground())
+    }
+
     /// The colour of text with no colour set.
     pub fn foreground(&self) -> Rgb {
         self.dynamic(Dynamic::Foreground)
@@ -284,7 +325,9 @@ impl Palette {
 
     /// Whether a program has changed any colour from the theme's.
     pub fn is_changed(&self) -> bool {
-        self.dynamic.iter().any(Option::is_some) || self.indexed.iter().any(Option::is_some)
+        self.dynamic.iter().any(Option::is_some)
+            || self.special.iter().any(Option::is_some)
+            || self.indexed.iter().any(Option::is_some)
     }
 
     /// Change the colour at `index`, or with `None` go back to the theme's.
@@ -292,9 +335,21 @@ impl Palette {
         self.indexed[usize::from(index)] = color;
     }
 
-    /// Go back to the theme's colour at every index.
+    /// Go back to the theme's colour at every index, and forget the
+    /// special colours: xterm resets them with the numbered colours.
     pub(crate) fn reset_colors(&mut self) {
         self.indexed.fill(None);
+        self.reset_special();
+    }
+
+    /// Change a special colour, or with `None` forget the change.
+    pub(crate) fn set_special(&mut self, which: Special, color: Option<Rgb>) {
+        self.special[which as usize] = color;
+    }
+
+    /// Forget every change to the special colours.
+    pub(crate) fn reset_special(&mut self) {
+        self.special = [None; 5];
     }
 
     /// Change a dynamic colour, or with `None` go back to the theme's.

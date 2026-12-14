@@ -82,9 +82,26 @@ pub fn parse_log(log: &str) -> Result<Results, String> {
             continue;
         };
         let name = name.trim().to_owned();
-        let verdict = lines
-            .next()
-            .ok_or_else(|| format!("the log ends after starting {name}"))?;
+        // A test may log lines of its own before its verdict. They are
+        // passed over, up to the next test or the closing summary: a test
+        // that gets that far without a verdict did not finish.
+        let mut first = None;
+        let verdict = loop {
+            let line = lines
+                .next_if(|next| !next.starts_with(RUN) && parse_summary(next).is_none())
+                .ok_or_else(|| match first {
+                    Some(said) => format!("no verdict for {name}; the log says {said:?}"),
+                    None => format!("the log ends after starting {name}"),
+                })?;
+            let is_verdict = line == PASSED
+                || [EXCUSED, LEVEL, FAILED]
+                    .iter()
+                    .any(|start| line.starts_with(start));
+            if is_verdict {
+                break line;
+            }
+            first.get_or_insert(line);
+        };
         let duplicate = if verdict == PASSED {
             !results.passed.insert(name.clone())
         } else if let Some(reason) = verdict
@@ -110,6 +127,7 @@ pub fn parse_log(log: &str) -> Result<Results, String> {
                 .insert(name.clone(), why.trim().to_owned())
                 .is_some()
         } else {
+            // The loop above only stops at one of the four.
             return Err(format!("no verdict for {name}; the log says {verdict:?}"));
         };
         if duplicate {
@@ -446,6 +464,17 @@ ATests.test_A_one
         ] {
             assert_eq!(parse_summary(line), None, "{line}");
         }
+    }
+
+    #[test]
+    fn a_test_may_log_lines_of_its_own_before_its_verdict() {
+        // ChangeSpecialColor_Multiple2 logs what it read.
+        let chatty = LOG.replacen("Passed.", "Read: ;1;rgb:8080/0000/0000\nPassed.", 1);
+        assert_eq!(parse_log(&chatty), parse_log(LOG));
+        assert!(parse_log(LOG).is_ok());
+        // Before a failure too.
+        let chatty = LOG.replacen("*** TEST ATests", "Read: x\n*** TEST ATests", 1);
+        assert_eq!(parse_log(&chatty), parse_log(LOG));
     }
 
     #[test]

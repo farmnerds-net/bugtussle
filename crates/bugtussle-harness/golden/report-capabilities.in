@@ -1,0 +1,6 @@
+# XTGETTCAP (DCS + q names ST): names and values are in hexadecimal. "Co"
+# (436F) is 256 colours, "TN" (544E) the terminal's name, and "kf1"
+# (6B6631), a key, is not known: xterm echoes it and stops there.
+size 8x2
+---
+\eP+q436F\e\\\eP+q544E;436F\e\\\eP+q436F;6B6631;544E\e\\\eP+q6B6631\e\\

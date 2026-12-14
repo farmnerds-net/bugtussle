@@ -1,0 +1,10 @@
+size 8x2
+cursor 0,0
+pen default
+region 0-1
+modes default
+tabs none
+replies \eP1+r436F=323536\e\\\eP1+r544E=787465726D2D323536636F6C6F72;436F=323536\e\\\eP1+r436F=323536;6B6631\e\\\eP0+r6B6631\e\\
+--- screen
+|        |
+|        |

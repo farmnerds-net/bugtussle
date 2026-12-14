@@ -40,7 +40,7 @@ pub use checksum::{
     CHECKSUM_WHOLE_CHARACTER,
 };
 pub use clipboard::{ClipboardRequest, ClipboardWrite, Selection};
-pub use palette::{Dynamic, Palette, Rgb, Theme};
+pub use palette::{Dynamic, Palette, Rgb, Special, Theme};
 pub use report::MAX_PENDING_REPLY_BYTES;
 pub use shell::{MAX_WORKING_DIRECTORY_BYTES, Marks, WorkingDirectory};
 pub use window::{Dimension, Fullscreen, MAX_WINDOW_REQUESTS, Maximize, WindowInfo, WindowRequest};

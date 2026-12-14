@@ -13,8 +13,8 @@ use std::fmt::Write as _;
 
 use bugtussle_core::Terminal;
 use bugtussle_core::screen::{
-    CellKind, Color, Hyperlink, Modes, Protection, Rgb, Row, Screen, Selection, Style, Underline,
-    WindowInfo,
+    CellKind, Color, Hyperlink, Modes, Protection, Rgb, Row, Screen, Selection, Special, Style,
+    Underline, WindowInfo,
 };
 
 /// One golden case: a screen and the bytes to feed it.
@@ -571,6 +571,17 @@ fn changed_colors(screen: &Screen) -> String {
     push("fg", palette.foreground(), theme.foreground);
     push("bg", palette.background(), theme.background);
     push("cursor", palette.cursor(), theme.cursor);
+    // The special colours are the text colour until a program sets them.
+    let special = [
+        ("bold", Special::Bold),
+        ("underline", Special::Underline),
+        ("blink", Special::Blink),
+        ("reverse", Special::Reverse),
+        ("italic", Special::Italic),
+    ];
+    for (name, which) in special {
+        push(name, palette.special(which), palette.foreground());
+    }
     parts.join(" ")
 }
 

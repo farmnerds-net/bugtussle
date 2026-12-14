@@ -4,6 +4,44 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T2, special colours, XTGETTCAP, X11 colour spaces)
+
+- **xterm's five special colours are kept and reported, and not drawn
+  with.** They are the colours xterm can show bold, underlined, blinking,
+  reversed and italic text in, in place of the attribute, when a resource
+  for each says so; none does by default, and the sequence that turns
+  them on (OSC 6) is not implemented. OSC 5 sets and asks for them by
+  their own numbers 0 to 4, OSC 4 reaches them as 256 to 260, OSC 105
+  resets them, and so does OSC 104, by number or all at once, and both
+  terminal resets, exactly as xterm's code has it. Each is the text
+  colour until a program sets it, as in xterm's resources.
+- **XTGETTCAP (`DCS + q`) is answered** for the number of colours (`Co`,
+  `colors`: 256), the terminal's name (`TN`, `name`: the value of
+  `TERM`) and direct colour (`RGB`: 8 bits a channel). The reply has
+  xterm's shape to the letter, including that a name it does not know is
+  echoed back and ends the reply. Only hexadecimal digits from the
+  request are echoed, and the values are fixed, so nothing a program
+  sends comes back as text. Key capabilities, which xterm also answers,
+  wait for the input encoder. A request longer than 256 bytes is
+  answered as unknown without being read. XTSETTCAP stays ignored.
+- **Colours named in X11's colour-management spaces are not read:**
+  `CIELab:`, `CIELuv:`, `CIEXYZ:`, `CIEuvY:`, `CIExyY:`, `TekHVC:` and
+  `rgbi:`. xterm hands colour names to Xlib, whose Xcms converts these
+  using the X server's description of its screen; esctest2 expects, for
+  one, that `rgbi:0.5/0.5/0.5` reads back as `c1c1/bbbb/bbbb`, which is
+  one server's gamma table and nothing a terminal that is not an X
+  client can know. The 21 esctest2 tests for them are on `skipped.txt`
+  with that reason and go in the T2 report. The `rgb:` and `#` forms are
+  read as before.
+- **The esctest2 run gives the terminal xterm's default colours, black
+  text on white.** The suite sets exactly those before each test and one
+  test expects OSC 110 to bring the same colour back. It is a setting of
+  the run, like the window size; the app's own default theme is not
+  changed.
+- **The esctest2 log reader passes over lines a test logs itself**
+  between its name and its verdict. The first test to pass while doing
+  that showed it could not.
+
 ## 2026-12-13 (T2, column operations)
 
 - **DECIC and DECDC work on every line of the scrolling region**, between

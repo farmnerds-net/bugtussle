@@ -1,0 +1,8 @@
+# xterm's special colours: OSC 5 sets and reports them by their own
+# numbers (0 bold to 4 italic), OSC 4 reaches the same five after the 256
+# colours, and OSC 105 puts them back. Bold is set and asked for both
+# ways, underline is set and reset, italic is set through OSC 4.
+size 8x2
+---
+\e]5;0;#102030;1;#405060\e\\\e]4;260;#708090\e\\
+\e]5;0;?\e\\\e]4;256;?\e\\\e]105;1\e\\\e]5;1;?\e\\
