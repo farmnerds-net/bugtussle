@@ -268,10 +268,13 @@ fn absolute_columns_count_from_the_left_margin_only_in_origin_mode() {
         cursor(&term(20, 12, &format!("{setup}\x1b[?6h\x1b[99G"))),
         (10, 6)
     );
-    // esctest2 HPA_IgnoresOriginMode: HPA counts from the screen edge.
+    // HPA is addressed the same way (xterm's CursorSet). This used to
+    // expect the screen's column 2: esctest2 HPA_IgnoresOriginMode reads
+    // the column back with CPR, which counts from the left margin in
+    // origin mode, and so does HPA.
     assert_eq!(
         cursor(&term(20, 12, &format!("{setup}\x1b[?6h\x1b[2`"))),
-        (2, 6)
+        (6, 6)
     );
     // VPA changes the row and nothing else.
     assert_eq!(

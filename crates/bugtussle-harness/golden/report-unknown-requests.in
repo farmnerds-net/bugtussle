@@ -1,4 +1,4 @@
 # Requests the terminal does not know are ignored without a reply, and other device control strings are swallowed.
 size 12x2
 ---
-\e[n\e[7n\e[?15n\e[1c\e[>1c\e[>1q\ePqdata\e\\\eP+p544e=31\e\\ok
+\e[n\e[7n\e[?16n\e[1c\e[>1c\e[>1q\ePqdata\e\\\eP+p544e=31\e\\ok

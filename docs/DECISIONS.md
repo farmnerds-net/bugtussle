@@ -4,6 +4,46 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-13 (T2, status reports, saved modes)
+
+- **The DEC status requests are answered as a terminal with nothing
+  attached answers them**, each from the conformance level xterm gives it
+  at: no printer (`?15n`, reply `?13n`), user-defined keys locked
+  (`?25n`, `?20n`: BugTussle has none to define), a North American
+  keyboard (`?26n`, `?27;1n`, with the ready and LK201 fields added at
+  levels 3 and 4), no locator (`?55n`, `?53n`; `?56n`, `?57;0n`), no macro
+  space (`?62n`), a memory checksum of zero (`?63n`), no data errors
+  (`?75n`, `?70n`) and no other sessions (`?85n`, `?83n`). All fixed
+  text: nothing a program sends comes back, bar the checksum's request
+  number, which is a number.
+- **In origin mode the cursor position report counts columns from the
+  left margin**, as it already counted rows from the top margin. xterm
+  does (the CPR case in `charproc.c`).
+- **HPA is addressed as CHA is**, from the left margin in origin mode
+  and no further than the right one (xterm's `CursorSet`). T1 had it
+  count from the screen's edge, from the name of an esctest2 test that
+  passed either way until the report above was corrected. Listed under
+  "Expectations changed in T2".
+- **The page number xterm adds to DECXCPR at level 4, and the shape of
+  the keyboard report esctest2 expects, wait for the device-attribute
+  decision.** esctest2 works out what to expect from the terminal type
+  DA2 claims, so these can only be settled together with it.
+  `DECDSR_DSRKeyboard` stays on the failing list with the four
+  device-attribute tests.
+- **XTSAVE and XTRESTORE (`CSI ? Pm s`, `CSI ? Pm r`) save and restore
+  the private modes BugTussle has**, one remembered value per mode,
+  restored through the same code that sets the mode. Two differences
+  from xterm, both deliberate. Restoring a mode that was never saved
+  does nothing; xterm sets it to "reset", the value its table starts
+  with, which would switch autowrap off and hide the cursor for a
+  program that restores without saving. And a full reset forgets what
+  was saved, where xterm's table outlives it (nothing in `ReallyReset`
+  touches it); a soft reset keeps it in both.
+- **Carriage return from right of the right margin is left as it was,
+  and parked.** xterm's source and one esctest2 test say the first
+  column, another esctest2 test says the left margin from the same
+  place. See "Parked" in STATUS for the two ways out.
+
 ## 2026-12-13 (T2, special colours, XTGETTCAP, X11 colour spaces)
 
 - **xterm's five special colours are kept and reported, and not drawn

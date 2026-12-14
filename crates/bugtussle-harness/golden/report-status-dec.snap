@@ -1,0 +1,12 @@
+size 12x4
+cursor 2,4
+pen default
+region 1-3 columns 2-8
+modes +origin +left-right-margins
+tabs 8
+replies \e[?13n\e[?20n\e[?27;1;0;0n\e[?53n\e[?57;0n\e[0000*{\eP7!~0000\e\\\e[?70n\e[?83n\e[2;3R
+--- screen
+|            |
+|            |
+|            |
+|            |
