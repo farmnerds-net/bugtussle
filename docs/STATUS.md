@@ -14,7 +14,7 @@ T0's is in [docs/reports/T0.md](reports/T0.md).
 | T2 gate item | State |
 | --- | --- |
 | esctest2: live on Linux; on Windows the recorded run replayed into the core with identical replies and screens; every skip listed with a reason | Linux: runs in CI on every pull request. 575 pass, none fail, 37 are set aside by esctest2 itself, 28 skipped with reasons (`esctest2/skipped.txt`). Windows: the recorder and the replay job are not built yet |
-| Every real-app script passes on Linux and Windows, headless | Not started |
+| Every real-app script passes on Linux and Windows, headless | Linux: nine scripts run in CI on every pull request (vim, Neovim, tmux, less, man, git log, git diff, fzf, htop). Not yet: lazygit, which Ubuntu 24.04 has no package for; PowerShell with PSReadLine and cmd, which need ConPTY |
 | Still no renderer code | Enforced in CI |
 
 J.D. settled how esctest2 counts on Windows (2026-12-13): record the Linux run, replay it into the core on Windows, require identical replies and screens. Not WSL, which routes through ConPTY and would test ConPTY rather than BugTussle. The spec's wording was changed to say so.
@@ -29,8 +29,8 @@ J.D. settled how esctest2 counts on Windows (2026-12-13): record the Linux run, 
 | esctest2 runner in the harness, run from CI at a pinned commit (it is GPL: run as a program, never copied) | Done. The failing tests are listed in `crates/bugtussle-harness/esctest2/failing.txt`, which may only shrink |
 | esctest2 on Windows: record the Linux run (bytes sent, replies, screens) and replay it into the core in the Windows job | Not started |
 | Work the esctest2 failing list down to nothing | Done: the list is empty (281 at the start), and 575 tests pass. 28 tests are on the skip list, each with its reason: 21 set colours in X11's colour-management spaces (CIELab and the like), whose results come from the X server; 4 ask for a printer, national character sets and a Hebrew keyboard to be reported as present; 2 ask for xterm's whole list of device attributes, with a printer, a locator and character sets BugTussle does not have; and 1 expects of NEL what xterm's source and another esctest2 test contradict |
-| Real-app scripts (the spec's list of programs) driving a real PTY | The driver is in place (`harness::session`); no scripts yet |
-| Recorded-session replay | Not started |
+| Real-app scripts (the spec's list of programs) driving a real PTY | Linux scripts done for vim, Neovim, tmux (split, scrollback, nested), less, man, git log and diff, fzf and htop: `crates/bugtussle-harness/apps/README.md`. Left: lazygit, and the Windows programs with ConPTY |
+| Recorded-session replay | A session can record what happened (output, replies, typing, resizes), and a test shows a recording replayed into a fresh core gives the same screen and replies. The file format and the replay of stored recordings are not started |
 | vttest, scripted where possible | Not started |
 | Settle T1's open assumptions (list in the T1 report) against esctest2 and real programs | Not started |
 | Fuzz job: report how many inputs each run executed where the agent can read it | Not started |
@@ -73,6 +73,7 @@ faster scrolling (T5), a palette-changed signal for the renderer (T3).
 - The Release workflow has run end to end (2026-12-13, on J.D.'s tag pushes): it created the releases and attached Windows and Linux builds.
 - Tags and releases put right by J.D. (2026-12-13): `v0.0.0` on `577c885`, `v0.1.0` on `66bcd73`, both published with builds and their reports as notes.
 - Release workflow: a draft left behind by a moved tag is published again, not reused as a draft. The logic moved to `scripts/release-create.sh`, tested in CI against a stand-in for `gh`.
+- T2: real-app scripts. Nine programs driven on a real pseudo-terminal and compared screen by screen, in CI on Linux; sessions can be recorded.
 - T2: device attributes settled. BugTussle answers as a VT520 with the features it has, and gives xterm's patch level 414 as its version, as programs expecting an xterm read that number. DECXCPR reports the page. The esctest2 failing list is empty.
 - T2: carriage return from right of the right margin goes to the first column, as xterm's does; a cursor restored in origin mode stops at the right and bottom margins. `SM_LNM_LR` passes and the NEL test that contradicts it is skipped with the reason: 5 left.
 - T2: the DEC status reports (printer, user-defined keys, keyboard, locator, macro space, memory checksum, data integrity, sessions), the cursor position report counted from the left margin in origin mode, HPA addressed as CHA is, and saving and restoring private modes (XTSAVE, XTRESTORE). 13 more esctest2 tests pass: 6 left.

@@ -1,0 +1,61 @@
+size 60x16
+cursor 3,26
+pen inverse
+region 0-15
+modes +application-cursor-keys +application-keypad +focus-events +bracketed-paste +mouse-button-event +mouse-sgr
+tabs 8,16,24,32,40,48,56
+screen alternate
+cursor-style 2
+--- screen
+|  1 // A small file to edit.                                |
+|  2 fn main() {                                             |
+|  3     let name = "BugTussle";                             |
+|  4         let unused = 1;                                 |
+|  5     println!("hello from {name}");                      |
+|  6 }                                                       |
+|~                                                           |
+|hello.rs [+]                              4,23           All|
+|  1 // A small file to edit.                                |
+|  2 fn main() {                                             |
+|  3     let name = "BugTussle";                             |
+|  4         let unused = 1;                                 |
+|  5     println!("hello from {name}");                      |
+|  6 }                                                       |
+|hello.rs [+]                              4,23           All|
+|:split                                                      |
+--- styles
+0: 0-3 fg=11
+0: 4-27 fg=14
+1: 0-5 fg=11
+1: 7-10 fg=14 bold
+2: 0-3 fg=11
+2: 8-10 fg=11
+2: 17 fg=11
+2: 19-29 fg=13
+3: 0-3 fg=11
+3: 12-14 fg=11
+3: 23 fg=11
+3: 25 fg=13
+4: 0-3 fg=11
+4: 8-15 fg=81
+4: 17-35 fg=13
+5: 0-3 fg=11
+6: 0 fg=12
+7: 0-59 bold inverse
+8: 0-3 fg=11
+8: 4-27 fg=14
+9: 0-5 fg=11
+9: 7-10 fg=14 bold
+10: 0-3 fg=11
+10: 8-10 fg=11
+10: 17 fg=11
+10: 19-29 fg=13
+11: 0-3 fg=11
+11: 12-14 fg=11
+11: 23 fg=11
+11: 25 fg=13
+12: 0-3 fg=11
+12: 8-15 fg=81
+12: 17-35 fg=13
+13: 0-3 fg=11
+14: 0-59 inverse

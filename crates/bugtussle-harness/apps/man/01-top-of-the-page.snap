@@ -1,0 +1,35 @@
+size 60x14
+cursor 13,58
+pen default
+region 0-13
+modes +application-cursor-keys +application-keypad
+tabs 8,16,24,32,40,48,56
+screen alternate
+--- screen
+|BUGTUSSLE-TEST(1)       Test Manual      BUGTUSSLE-TEST(1)  |
+|                                                            |
+|NAME                                                        |
+|       bugtussle-test - a page to read in a terminal        |
+|                                                            |
+|SYNOPSIS                                                    |
+|       bugtussle-test [-v] file                             |
+|                                                            |
+|DESCRIPTION                                                 |
+|       The  page  has  bold  words and underlined words so  |
+|       that both styles reach the screen.                   |
+|                                                            |
+|       A second  paragraph  follows,  long  enough  to  be  |
+|ge bugtussle-test.1 line 1 (press h for help or q to quit)  |
+--- styles
+0: 0-13 underline
+0: 41-54 underline
+2: 0-3 bold
+5: 0-7 bold
+6: 7-21 bold
+6: 23-24 bold
+6: 27-30 underline
+8: 0-10 bold
+9: 23-34 bold
+9: 39-48 underline
+9: 50-54 underline
+13: 0-57 inverse

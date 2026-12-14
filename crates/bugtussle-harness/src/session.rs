@@ -49,6 +49,26 @@ pub enum SessionError {
     },
 }
 
+/// One thing that happened in a recorded session. The events of a
+/// recording, in order, are everything the terminal core was given and
+/// everything it said.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Event {
+    /// Bytes the program wrote, as one piece shown on the terminal.
+    Output(Vec<u8>),
+    /// Bytes the terminal answered with, sent back to the program.
+    Reply(Vec<u8>),
+    /// Bytes the test typed.
+    Typed(Vec<u8>),
+    /// The terminal changed size, by the test's doing or the program's.
+    Resize {
+        /// The new width in cells.
+        cols: u16,
+        /// The new height in cells.
+        rows: u16,
+    },
+}
+
 /// The window a session pretends to have once it is given one: enough of a
 /// window for programs to move, resize and ask about. There are no pixels
 /// behind it; the numbers are bookkeeping, kept the way an application
@@ -136,6 +156,8 @@ pub struct Session {
     ended: bool,
     /// Bytes received from the program so far.
     received: u64,
+    /// What has happened since [`Session::record`], when recording.
+    recording: Option<Vec<Event>>,
 }
 
 impl Session {
@@ -152,7 +174,40 @@ impl Session {
             clipboards: None,
             ended: false,
             received: 0,
+            recording: None,
         })
+    }
+
+    /// Starts recording what happens, from now on. Recording again starts
+    /// over.
+    pub fn record(&mut self) {
+        self.recording = Some(Vec::new());
+    }
+
+    /// What has happened since [`Session::record`], in order; empty when
+    /// the session is not recording.
+    #[must_use]
+    pub fn recording(&self) -> &[Event] {
+        self.recording.as_deref().unwrap_or(&[])
+    }
+
+    /// Everything the program has written since [`Session::record`], as
+    /// one stream.
+    #[must_use]
+    pub fn recorded_output(&self) -> Vec<u8> {
+        let mut all = Vec::new();
+        for event in self.recording() {
+            if let Event::Output(bytes) = event {
+                all.extend_from_slice(bytes);
+            }
+        }
+        all
+    }
+
+    fn note(&mut self, event: Event) {
+        if let Some(events) = &mut self.recording {
+            events.push(event);
+        }
     }
 
     /// The terminal as it stands. It only changes inside the waiting
@@ -333,7 +388,9 @@ impl Session {
     ///
     /// [`SessionError::Pty`] when the program has gone.
     pub fn send(&mut self, bytes: &[u8]) -> Result<(), SessionError> {
-        Ok(self.pty.write_all(bytes)?)
+        self.pty.write_all(bytes)?;
+        self.note(Event::Typed(bytes.to_vec()));
+        Ok(())
     }
 
     /// Changes the terminal's size and tells the program.
@@ -345,6 +402,7 @@ impl Session {
         self.pty.resize(Size::cells(cols, rows))?;
         self.terminal.resize(usize::from(cols), usize::from(rows));
         self.tell_the_core();
+        self.note(Event::Resize { cols, rows });
         Ok(())
     }
 
@@ -373,16 +431,19 @@ impl Session {
                     // rest is looked at.
                     for piece in bytes.split_inclusive(|byte| b"thlc|".contains(byte)) {
                         self.terminal.advance(piece);
+                        self.note(Event::Output(piece.to_vec()));
                         for request in self.terminal.screen_mut().take_window_requests() {
                             self.apply(request)?;
                         }
                     }
                 } else {
                     self.terminal.advance(&bytes);
+                    self.note(Event::Output(bytes));
                 }
                 self.serve_clipboards();
                 let replies = self.terminal.take_replies();
                 if !replies.is_empty() {
+                    self.note(Event::Reply(replies.clone()));
                     // A program may ask a question and exit without waiting
                     // for the answer. That is its business, not a failure
                     // of the session.

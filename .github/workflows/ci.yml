@@ -79,6 +79,23 @@ jobs:
         env:
           ESCTEST2_DIR: ${{ runner.temp }}/esctest2
 
+      # The real-app scripts drive real programs: Ubuntu's own packages,
+      # the versions crates/bugtussle-harness/apps/README.md names. The
+      # notice puts the versions where the agent building this can read
+      # them.
+      - name: Install the programs the real-app scripts drive
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            vim neovim tmux less man-db groff-base git htop fzf
+          versions="$(vim --version | sed -n 1,2p | tr '\n' ' ') | $(nvim --version | head -1) | $(tmux -V) | $(less --version | head -1) | $(git --version) | $(htop --version | head -1) | fzf $(fzf --version) | $(man --version) | $(groff --version | head -1)"
+          echo "::notice title=real-app script programs::$versions"
+
+      - name: Real-app scripts
+        if: runner.os == 'Linux'
+        run: cargo test --locked -p bugtussle-harness --test apps -- --ignored
+
       - name: Build the binary
         run: cargo build --locked -p bugtussle-app
 

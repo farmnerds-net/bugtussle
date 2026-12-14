@@ -4,6 +4,47 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-14 (T2, real-app scripts)
+
+- **A real-app script is a test that types at a real program and compares
+  the whole terminal with a stored screen after each step.** The stored
+  screen is the golden-screen snapshot, so styles, modes and the cursor
+  count as much as the text. A failing check does not stop the script:
+  one run reports every screen that differs. A stored screen no step
+  checks, a step checked twice and a program that does not end by itself
+  are failures too.
+- **The scripts are ignored by default and CI runs all of them**, the same
+  arrangement as esctest2: they need programs installed. CI installs
+  Ubuntu 24.04's own packages with apt and prints their versions in a
+  notice. A program that is missing fails its script.
+- **Each script gets an empty home directory and a fixed environment**, and
+  programs start without configuration, so a screen shows the terminal's
+  behaviour and not the machine's. Where a program shows the machine or
+  the clock whatever is done, nothing is stored and the script checks
+  what is always there: htop's screen, and tmux's copy mode, which shows
+  the time each line was written.
+- **tmux turns on left and right margins once the device attributes say
+  the terminal has them** (entry 21, added earlier today). The tmux
+  script's screens were stored before that change and again after it,
+  and differ only in that the mode is on: scrolling a pane with DECSLRM
+  draws the same screen as scrolling it without.
+- **tmux drops keys that arrive in the same write as a key opening its
+  prompt or copy mode.** Seen first as a script failure and then
+  reproduced on a bare pseudo-terminal with no terminal emulator at all,
+  so it is tmux's doing. The script types such a key, waits for the
+  screen, and types the rest.
+- **lazygit is not scripted yet.** Ubuntu 24.04 has no package for it,
+  and fetching a binary into CI is new outside code in the pipeline,
+  which so far has none. To be settled with the next batch of scripts:
+  a release download pinned by checksum, or leaving it to the Windows
+  VM.
+- **A session can record itself**: the program's output piece by piece,
+  the core's replies, what was typed, and resizes, in order. A test
+  shows that the output and resizes of a recording, fed to a fresh core,
+  end on the same screen with the same replies. This is the mechanism
+  the esctest2 replay on Windows and the recorded sessions will use;
+  neither has a file format yet.
+
 ## 2026-12-14 (T2, device attributes)
 
 - **Secondary device attributes are `CSI > 64 ; 414 ; 0 c`.** 64 is a

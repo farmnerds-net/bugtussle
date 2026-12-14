@@ -1,0 +1,31 @@
+size 60x14
+cursor 13,58
+pen default
+region 0-13
+modes +application-cursor-keys +application-keypad
+tabs 8,16,24,32,40,48,56
+screen alternate
+--- screen
+|                                                            |
+|DESCRIPTION                                                 |
+|       The  page  has  bold  words and underlined words so  |
+|       that both styles reach the screen.                   |
+|                                                            |
+|       A second  paragraph  follows,  long  enough  to  be  |
+|       wrapped by the formatter to the width of the termi‐  |
+|       nal it is shown on, whatever that width is.          |
+|                                                            |
+|OPTIONS                                                     |
+|       -v     Say more.                                     |
+|                                                            |
+|BugTussle               2026-01-01       BUGTUSSLE-TEST(1)  |
+|sle-test.1 line 8/20 (END) (press h for help or q to quit)  |
+--- styles
+1: 0-10 bold
+2: 23-34 bold
+2: 39-48 underline
+2: 50-54 underline
+9: 0-6 bold
+10: 7-13 bold
+12: 41-54 underline
+13: 0-57 inverse

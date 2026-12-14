@@ -5,8 +5,10 @@
 
 use std::time::{Duration, Instant};
 
+use bugtussle_core::Terminal;
 use bugtussle_core::screen::{Selection, WindowInfo};
-use bugtussle_harness::session::{ModelWindow, Session, SessionError};
+use bugtussle_harness::golden::snapshot;
+use bugtussle_harness::session::{Event, ModelWindow, Session, SessionError};
 use bugtussle_pty::Command;
 
 /// Long enough that a loaded CI machine never hits it by accident; tests that
@@ -394,4 +396,140 @@ fn without_clipboards_a_read_gets_no_answer() {
     session.wait_for_text("asked", PATIENCE).unwrap();
     assert_eq!(session.clipboard(Selection::Clipboard), None);
     assert_eq!(session.lines()[0], "asked", "no reply was echoed");
+}
+
+// --- Recording ----------------------------------------------------------------
+
+/// A program that prints, asks where the cursor is, reads the answer, waits
+/// for a line and a resize, and prints again.
+const TALKATIVE: &str = "stty raw -echo; printf 'abc\\033[6n'; \
+     reply=$(dd bs=1 count=6 2>/dev/null); stty sane; trap 'echo resized' WINCH; \
+     echo asked; read line; echo \"got $line\"; while :; do sleep 0.02; done";
+
+fn talk(session: &mut Session) {
+    session.wait_for_text("asked", PATIENCE).unwrap();
+    session.send(b"x\n").unwrap();
+    session.wait_for_text("got x", PATIENCE).unwrap();
+    session.resize(60, 10).unwrap();
+    session.wait_for_text("resized", PATIENCE).unwrap();
+}
+
+#[test]
+fn a_recording_holds_what_happened_in_order() {
+    let mut session = sh(TALKATIVE);
+    session.record();
+    talk(&mut session);
+    let events = session.recording();
+
+    let replies: Vec<&Event> = events
+        .iter()
+        .filter(|event| matches!(event, Event::Reply(_)))
+        .collect();
+    assert_eq!(replies, [&Event::Reply(b"\x1b[1;4R".to_vec())]);
+    let typed: Vec<&Event> = events
+        .iter()
+        .filter(|event| matches!(event, Event::Typed(_)))
+        .collect();
+    assert_eq!(typed, [&Event::Typed(b"x\n".to_vec())]);
+    let resizes: Vec<&Event> = events
+        .iter()
+        .filter(|event| matches!(event, Event::Resize { .. }))
+        .collect();
+    assert_eq!(resizes, [&Event::Resize { cols: 60, rows: 10 }]);
+
+    // The answer comes right after the output that asked, the typing
+    // before its echo, and the resize before what the program says to it.
+    let position = |wanted: &dyn Fn(&Event) -> bool| events.iter().position(wanted).unwrap();
+    let output_with = |text: &'static [u8]| {
+        move |event: &Event| {
+            matches!(event, Event::Output(bytes)
+                if bytes.windows(text.len()).any(|window| window == text))
+        }
+    };
+    let asked = position(&output_with(b"\x1b[6n"));
+    assert_eq!(
+        asked + 1,
+        position(&|event| matches!(event, Event::Reply(_)))
+    );
+    assert!(position(&|event| matches!(event, Event::Typed(_))) < position(&output_with(b"got x")));
+    assert!(
+        position(&|event| matches!(event, Event::Resize { .. }))
+            < position(&output_with(b"resized"))
+    );
+
+    // Every byte the program wrote is in it, and nothing else.
+    let output = session.recorded_output();
+    assert_eq!(output.len() as u64, session.received());
+    assert!(output.starts_with(b"abc\x1b[6n"));
+}
+
+#[test]
+fn a_recording_replayed_into_a_fresh_terminal_gives_the_same_screen_and_replies() {
+    // What the recording is for: the core, given the same output and the
+    // same resizes, ends on the same screen and has said the same things.
+    let mut session = sh(TALKATIVE);
+    session.record();
+    talk(&mut session);
+
+    let mut replay = Terminal::new(80, 24);
+    let mut said = Vec::new();
+    let mut recorded = Vec::new();
+    for event in session.recording() {
+        match event {
+            Event::Output(bytes) => {
+                replay.advance(bytes);
+                said.extend(replay.take_replies());
+            }
+            Event::Resize { cols, rows } => {
+                replay.resize(usize::from(*cols), usize::from(*rows));
+            }
+            Event::Reply(bytes) => recorded.extend_from_slice(bytes),
+            Event::Typed(_) => {}
+        }
+    }
+    assert_eq!(snapshot(&replay), snapshot(session.terminal()));
+    assert_eq!(said, recorded);
+}
+
+#[test]
+fn nothing_is_recorded_until_asked_and_recording_again_starts_over() {
+    let mut session = sh("echo one; read line; echo two; read line");
+    session.wait_for_text("one", PATIENCE).unwrap();
+    assert!(session.recording().is_empty());
+    assert!(session.recorded_output().is_empty());
+
+    session.record();
+    session.send(b"\n").unwrap();
+    session.wait_for_text("two", PATIENCE).unwrap();
+    let output = session.recorded_output();
+    assert!(output.ends_with(b"two\r\n"), "{output:?}");
+    assert!(!output.starts_with(b"one"), "{output:?}");
+
+    session.record();
+    assert!(session.recording().is_empty());
+}
+
+#[test]
+fn a_resize_the_program_asked_for_is_recorded_between_the_pieces_of_its_output() {
+    // The program resizes the window and writes on, in one breath: the
+    // recording has the output up to the request, the resize, and the rest,
+    // so a replay resizes at the same point.
+    let mut session = windowed("printf 'before\\033[8;10;40tafter'; read line");
+    session.record();
+    session.wait_for_text("after", PATIENCE).unwrap();
+    let events = session.recording();
+    let resize = events
+        .iter()
+        .position(|event| matches!(event, Event::Resize { cols: 40, rows: 10 }))
+        .expect("the resize is recorded");
+    let before: Vec<u8> = events[..resize]
+        .iter()
+        .filter_map(|event| match event {
+            Event::Output(bytes) => Some(bytes.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert!(before.ends_with(b"\x1b[8;10;40t"), "{before:?}");
+    assert_eq!(session.recorded_output().len() as u64, session.received());
 }
