@@ -1,0 +1,39 @@
+size 72x20
+cursor 1,39
+pen default
+region 0-19
+modes +application-cursor-keys +application-keypad +bracketed-paste +left-right-margins
+tabs 8,16,24,32,40,48,56,64
+screen alternate
+--- screen
+|$ echo first pane                   │[server exited]                    |
+|first pane                          │$                                  |
+|$                                   │                                   |
+|                                    │                                   |
+|                                    │                                   |
+|                                    │                                   |
+|                                    │                                   |
+|                                    │                                   |
+|                                    │                                   |
+|                                    │                                   |
+|                                    │                                   |
+|                                    │                                   |
+|                                    │                                   |
+|                                    │                                   |
+|                                    │                                   |
+|                                    │                                   |
+|                                    │                                   |
+|                                    │                                   |
+|                                    │                                   |
+|[bt] 0:outer*                                                           |
+--- styles
+10: 36 fg=2
+11: 36 fg=2
+12: 36 fg=2
+13: 36 fg=2
+14: 36 fg=2
+15: 36 fg=2
+16: 36 fg=2
+17: 36 fg=2
+18: 36 fg=2
+19: 0-71 fg=0 bg=2

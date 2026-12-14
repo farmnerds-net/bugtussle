@@ -1,0 +1,29 @@
+size 40x12
+cursor 11,1
+pen default
+region 0-11
+modes +application-cursor-keys +application-keypad
+tabs 8,16,24,32
+screen alternate
+--- screen
+|line 40 is a long one: word word word wo| wrapped
+|rd word word word word word word word wo| wrapped
+|rd word word word word word word word wo| wrapped
+|rd                                      |
+|line 41                                 |
+|line 42                                 |
+|line 43                                 |
+|line 44                                 |
+|line 45                                 |
+|line 46                                 |
+|line 47                                 |
+|:                                       |
+--- styles
+0: 0-5 inverse
+4: 0-5 inverse
+5: 0-5 inverse
+6: 0-5 inverse
+7: 0-5 inverse
+8: 0-5 inverse
+9: 0-5 inverse
+10: 0-5 inverse

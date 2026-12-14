@@ -1,0 +1,44 @@
+size 60x16
+cursor 0,0
+pen bold inverse
+region 0-15
+modes +application-cursor-keys +application-keypad +focus-events +bracketed-paste +mouse-button-event +mouse-sgr
+tabs 8,16,24,32,40,48,56
+screen alternate
+cursor-style 2
+--- screen
+|// A small file to edit.                                    |
+|fn main() {                                                 |
+|    let name = "BugTussle";                                 |
+|    println!("hello from {name}");                          |
+|}                                                           |
+|~                                                           |
+|~                                                           |
+|~                                                           |
+|~                                                           |
+|~                                                           |
+|~                                                           |
+|~                                                           |
+|~                                                           |
+|~                                                           |
+|hello.rs                                  1,1            All|
+|                                                            |
+--- styles
+0: 0-23 fg=14
+1: 0-1 fg=11
+1: 3-6 fg=14 bold
+2: 4-6 fg=11
+2: 13 fg=11
+2: 15-25 fg=13
+3: 4-11 fg=81
+3: 13-31 fg=13
+5: 0 fg=12
+6: 0 fg=12
+7: 0 fg=12
+8: 0 fg=12
+9: 0 fg=12
+10: 0 fg=12
+11: 0 fg=12
+12: 0 fg=12
+13: 0 fg=12
+14: 0-59 bold inverse

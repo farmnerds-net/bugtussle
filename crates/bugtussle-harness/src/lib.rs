@@ -16,9 +16,14 @@
 //!   core with no window. The driver behind the real-app scripts and the
 //!   conformance suites.
 //!
+//! - [`apps`]: the real-app scripts. A program in an empty home directory,
+//!   scripted keystrokes, and a stored screen to compare with after each
+//!   step.
+//!
 //! The differential tests against `alacritty_terminal` live in
 //! `tests/differential.rs`. Recorded-session replay arrives later in T2.
 
+pub mod apps;
 pub mod esctest2;
 pub mod golden;
 pub mod session;

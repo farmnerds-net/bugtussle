@@ -1,0 +1,30 @@
+size 72x20
+cursor 2,2
+pen default
+region 0-19
+modes +application-cursor-keys +application-keypad +bracketed-paste +left-right-margins
+tabs 8,16,24,32,40,48,56,64
+screen alternate
+--- screen
+|$ echo first pane                                                       |
+|first pane                                                              |
+|$                                                                       |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|                                                                        |
+|[bt] 0:outer*                                                           |
+--- styles
+19: 0-71 fg=0 bg=2

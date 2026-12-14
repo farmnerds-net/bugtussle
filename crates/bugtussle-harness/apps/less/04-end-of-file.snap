@@ -1,0 +1,22 @@
+size 40x12
+cursor 11,5
+pen default
+region 0-11
+modes +application-cursor-keys +application-keypad
+tabs 8,16,24,32
+screen alternate
+--- screen
+|line 90                                 |
+|line 91                                 |
+|line 92                                 |
+|line 93                                 |
+|line 94                                 |
+|line 95                                 |
+|line 96                                 |
+|line 97                                 |
+|line 98                                 |
+|line 99                                 |
+|line 100                                |
+|(END)                                   |
+--- styles
+11: 0-4 inverse

@@ -1,0 +1,52 @@
+size 64x12
+cursor 11,5
+pen default
+region 0-11
+modes +application-cursor-keys +application-keypad
+tabs 8,16,24,32,40,48,56
+--- scrollback (12)
+|diff --git a/notes.txt b/notes.txt                              |
+|index 9b682bb..bcaa32d 100644                                   |
+|--- a/notes.txt                                                 |
+|+++ b/notes.txt                                                 |
+|@@ -1,9 +1,3 @@                                                 |
+| line 1 of the notes                                            |
+|-line 2 of the notes                                            |
+|+line two of the notes, reworded                                |
+| line 3 of the notes                                            |
+|-line 4 of the notes                                            |
+|-line 5 of the notes                                            |
+|...skipping...                                                  |
+--- screen
+|@@ -1,9 +1,3 @@                                                 |
+| line 1 of the notes                                            |
+|-line 2 of the notes                                            |
+|+line two of the notes, reworded                                |
+| line 3 of the notes                                            |
+|-line 4 of the notes                                            |
+|-line 5 of the notes                                            |
+|-line 6 of the notes                                            |
+|-line 7 of the notes                                            |
+|-line 8 of the notes                                            |
+|-line 9 of the notes                                            |
+|(END)                                                           |
+--- styles
+sb0: 0-33 bold
+sb1: 0-28 bold
+sb2: 0-14 bold
+sb3: 0-14 bold
+sb4: 0-14 fg=6
+sb6: 0-19 fg=1
+sb7: 0-31 fg=2
+sb9: 0-19 fg=1
+sb10: 0-19 fg=1
+0: 0-14 fg=6
+2: 0-19 fg=1
+3: 0-31 fg=2
+5: 0-19 fg=1
+6: 0-19 fg=1
+7: 0-19 fg=1
+8: 0-19 fg=1
+9: 0-19 fg=1
+10: 0-19 fg=1
+11: 0-4 inverse

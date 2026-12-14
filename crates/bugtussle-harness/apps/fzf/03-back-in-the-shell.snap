@@ -1,0 +1,19 @@
+size 40x12
+cursor 2,0
+pen default
+region 0-11
+modes default
+tabs 8,16,24,32
+--- screen
+|banana                                  |
+|chosen: 0                               |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |

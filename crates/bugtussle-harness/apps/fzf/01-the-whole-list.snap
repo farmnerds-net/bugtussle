@@ -1,0 +1,33 @@
+size 40x12
+cursor 11,2
+pen default
+region 0-11
+modes +mouse-normal +mouse-button-event +mouse-sgr
+tabs 8,16,24,32
+screen alternate
+--- screen
+|                                        |
+|                                        |
+|                                        |
+|  grape                                 |
+|  fig                                   |
+|  elderberry                            |
+|  damson                                |
+|  cherry                                |
+|  banana                                |
+|> apple                                 |
+|  7/7 ───────────────────────────────── |
+|>                                       |
+--- styles
+3: 0 bg=236
+4: 0 bg=236
+5: 0 bg=236
+6: 0 bg=236
+7: 0 bg=236
+8: 0 bg=236
+9: 0 fg=161 bg=236 bold
+9: 1 bg=236
+9: 2-6 fg=254 bg=236 bold
+10: 2-4 fg=144
+10: 5-38 fg=59
+11: 0 fg=110 bold
