@@ -349,15 +349,22 @@ fn neovim_edits_a_file() {
     let name = "nvim";
     let home = sandbox(name);
     home.write("hello.rs", RUST_FILE).expect("a file");
-    let command = home.command("nvim").args(["--clean", "-n", "hello.rs"]);
+    // The shell stays after Neovim so that what it leaves behind can be
+    // seen.
+    let command = home
+        .command("sh")
+        .args(["-c", "nvim --clean -n hello.rs; echo left; read line"]);
     let script = start(name, &command, 60, 16);
     run(name, script, |nvim| {
         // Neovim's status line shows the position once the file is drawn.
         nvim.wait_for("1,1")?;
         nvim.check("01-opened");
 
-        nvim.keys(":set number\\r3Go    let unused = 1;\\e")?;
+        // Neovim asks whether the terminal has the kitty keyboard protocol
+        // and turns on its first flag, so Escape goes as `CSI 27 u`.
+        nvim.keys(":set number\\r3Go    let unused = 1;")?;
         nvim.wait_for("let unused")?;
+        nvim.press(Key::Escape, Modifiers::NONE)?;
         nvim.wait_until_gone("-- INSERT --")?;
         nvim.check("02-a-line-inserted");
 
@@ -365,7 +372,18 @@ fn neovim_edits_a_file() {
         nvim.settle()?;
         nvim.check("03-split-in-two");
 
+        // Control+W as `CSI 119 ; 5 u`, then j: to the window below; and
+        // Control+Home, to its first line.
+        nvim.press(Key::Char('w'), Modifiers::CTRL)?;
+        nvim.keys("j")?;
+        nvim.press(Key::Home, Modifiers::CTRL)?;
+        nvim.wait_for("1,23")?;
+        nvim.check("04-the-window-below");
+
         nvim.keys(":qa!\\r")?;
+        nvim.wait_for("left")?;
+        nvim.check("05-back-in-the-shell");
+        nvim.press(Key::Enter, Modifiers::NONE)?;
         Ok(())
     });
 }

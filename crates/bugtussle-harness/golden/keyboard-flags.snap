@@ -1,0 +1,11 @@
+size 12x2
+cursor 0,0
+pen default
+region 0-1
+modes default
+tabs 8
+keyboard 5 over 0,31
+replies \e[?0u\e[?31u\e[?2u\e[?7u\e[?5u\e[?31u\e[?5u
+--- screen
+|            |
+|            |

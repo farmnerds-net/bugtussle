@@ -154,10 +154,48 @@ fn the_other_modifiers_do_not_change_what_a_key_types() {
         Modifiers::CAPS_LOCK,
         Modifiers::NUM_LOCK,
     ] {
-        assert_eq!(char_key('a', extra), "a", "{extra:?}");
+        assert_eq!(char_key('3', extra), "3", "{extra:?}");
         assert_eq!(sent(Key::Up, extra), "\x1b[A", "{extra:?}");
         assert_eq!(sent(Key::F(5), extra | SHIFT), "\x1b[15;2~", "{extra:?}");
     }
+    for extra in [
+        Modifiers::SUPER,
+        Modifiers::HYPER,
+        Modifiers::META,
+        Modifiers::NUM_LOCK,
+    ] {
+        assert_eq!(char_key('a', extra), "a", "{extra:?}");
+    }
+}
+
+#[test]
+fn caps_lock_capitalises_letters_and_shift_undoes_it() {
+    // The host names a key by its unshifted character, so the lock has to
+    // be applied here. (This file first expected "a": the lock was
+    // ignored, and a host had no way to say otherwise.)
+    assert_eq!(char_key('a', Modifiers::CAPS_LOCK), "A");
+    assert_eq!(char_key('a', Modifiers::CAPS_LOCK | SHIFT), "a");
+    assert_eq!(char_key('é', Modifiers::CAPS_LOCK), "É");
+    assert_eq!(char_key('ß', Modifiers::CAPS_LOCK), "ß");
+    assert_eq!(char_key('a', Modifiers::CAPS_LOCK | CTRL), "\x01");
+    assert_eq!(char_key('a', Modifiers::CAPS_LOCK | ALT), "\x1bA");
+}
+
+#[test]
+fn a_control_character_is_not_a_key_and_composed_text_has_none() {
+    // Enter is `Key::Enter`, not the character it sends; and nothing a
+    // keyboard layer composes has a control character in it, so one in
+    // the text is dropped before a program reads it as a key.
+    for control in ['\r', '\x1b', '\x7f', '\0', '\u{9b}'] {
+        assert_eq!(char_key(control, NONE), "", "{control:?}");
+        assert_eq!(char_key(control, ALT), "", "{control:?}");
+    }
+    let mut term = Terminal::new(20, 4);
+    let composed = KeyEvent::press(Key::Char('x')).text("a\x1b[2Jb\r");
+    assert_eq!(term.key(&composed), b"a[2Jb");
+    // A shifted character that is a control character is not believed.
+    let odd = KeyEvent::press(Key::Char('a')).with(SHIFT).shifted('\x03');
+    assert_eq!(term.key(&odd), b"A");
 }
 
 // --- Enter, Tab, Backspace, Escape ------------------------------------------------

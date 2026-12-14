@@ -48,7 +48,18 @@ pub(crate) fn encode(event: &KeyEvent, modes: &Modes) -> Vec<u8> {
         Key::Menu => numbered(&mut out, 29, event.mods),
         Key::F(number) => function(&mut out, number, event.mods),
         Key::Keypad(key) => keypad(&mut out, key, event.mods, modes),
-        Key::CapsLock | Key::ScrollLock | Key::NumLock | Key::PrintScreen | Key::Pause => {}
+        Key::Unidentified => {
+            if let Some(text) = &event.text {
+                composed(&mut out, text);
+            }
+        }
+        Key::CapsLock
+        | Key::ScrollLock
+        | Key::NumLock
+        | Key::PrintScreen
+        | Key::Pause
+        | Key::Modifier(_)
+        | Key::Media(_) => {}
     }
     // In new-line mode every carriage return sent is followed by a line
     // feed, whichever key made it.
@@ -73,22 +84,56 @@ fn prefixed(out: &mut Vec<u8>, mods: Modifiers, bytes: &[u8]) {
     out.extend_from_slice(bytes);
 }
 
+/// Text the host composed, less any control characters: nothing a
+/// keyboard layer composes has them, and they would be read as keys.
+pub(super) fn composed(out: &mut Vec<u8>, text: &str) {
+    let mut utf8 = [0; 4];
+    for c in text.chars().filter(|c| !c.is_control()) {
+        out.extend_from_slice(c.encode_utf8(&mut utf8).as_bytes());
+    }
+}
+
+/// The capital of a letter, when it is one character.
+pub(super) fn capital(c: char) -> Option<char> {
+    let mut upper = c.to_uppercase();
+    match (upper.next(), upper.next()) {
+        (Some(one), None) if one != c => Some(one),
+        _ => None,
+    }
+}
+
+/// What Shift makes of the key `key`: what the host says, or a letter's
+/// capital. `None` when that is not known or is the key itself.
+pub(super) fn shifted(key: char, event: &KeyEvent) -> Option<char> {
+    event
+        .shifted
+        .filter(|shifted| !shifted.is_control() && *shifted != key)
+        .or_else(|| capital(key))
+}
+
+/// The character the key `key` types with the Shift and Caps Lock of
+/// `event`. Caps Lock capitalises letters only, and Shift undoes it.
+pub(super) fn typed(key: char, event: &KeyEvent) -> char {
+    let shift = event.mods.contains(Modifiers::SHIFT);
+    let caps = event.mods.contains(Modifiers::CAPS_LOCK) && key.is_alphabetic();
+    match (shift, caps) {
+        (true, false) => shifted(key, event).unwrap_or(key),
+        (false, true) => capital(key).unwrap_or(key),
+        _ => key,
+    }
+}
+
 /// A key that types.
 fn text_key(out: &mut Vec<u8>, key: char, event: &KeyEvent) {
     if let Some(text) = &event.text {
-        out.extend_from_slice(text.as_bytes());
+        composed(out, text);
         return;
     }
-    let mut typed = key;
-    if event.mods.contains(Modifiers::SHIFT) {
-        typed = event.shifted.unwrap_or_else(|| {
-            let mut upper = key.to_uppercase();
-            match (upper.next(), upper.next()) {
-                (Some(one), None) => one,
-                _ => key,
-            }
-        });
+    // A control character is not a key.
+    if key.is_control() {
+        return;
     }
+    let mut typed = typed(key, event);
     if event.mods.contains(Modifiers::CTRL) {
         typed = control(typed);
     }

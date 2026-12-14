@@ -61,6 +61,7 @@ bells 1                     only when the bell has rung
 level 3                     only when DECSCL set a conformance level other than 5
 protection dec              only when characters have been protected: "dec" (DECSCA) or "iso" (SPA)
 title-modes 1               only when XTSMTITLE set a mode: 1 set in hex, 2 report in hex
+keyboard 3 over 0,1         only when the kitty keyboard flags are set or pushed: the flags in force, then the pushed ones, oldest first
 window-requests Iconify     only when window operations wait for the application
 checksum-extension 5        only when XTCHECKSUM selected a form other than DEC's
 cursor-style 2              only when DECSCUSR set a cursor shape

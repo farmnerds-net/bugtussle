@@ -155,3 +155,12 @@
 "\x1b[2;5s"
 "\x1b[s"
 "\x1bP$qs\x1b\\"
+# The kitty keyboard protocol's flags, and a key press in the screen
+# target's script.
+"\x1b[?u"
+"\x1b[>1u"
+"\x1b[>31u"
+"\x1b[=8;2u"
+"\x1b[=16;3u"
+"\x1b[<u"
+"\xfd"

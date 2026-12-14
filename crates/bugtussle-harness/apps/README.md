@@ -31,7 +31,7 @@ can be reproduced and read there.
 | Script | Program | What it does |
 | --- | --- | --- |
 | `vim` | vim 9.1 | Opens a file, turns on syntax colours, line numbers and a status line, inserts a line, splits the window |
-| `nvim` | Neovim 0.9 | The same in Neovim: opens, inserts, splits |
+| `nvim` | Neovim 0.9 | The same in Neovim, which turns on the kitty keyboard protocol: opens, inserts, leaves insert mode with Escape as `CSI 27 u`, splits, changes window with Control+W as `CSI 119 ; 5 u`, and leaves the shell's keyboard as it was |
 | `tmux` | tmux 3.4 | One pane, a second beside it, its scrollback in copy mode, a tmux inside the pane, both closed |
 | `less` | less 590 | Pages, searches with highlights, jumps to the end |
 | `man` | man-db 2.12 with groff 1.23 | A page of its own with bold and underlined words, top and end |
