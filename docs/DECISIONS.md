@@ -4,6 +4,80 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-14 (T2, the kitty keyboard protocol)
+
+- **Written from the protocol's specification**, kitty's
+  `docs/keyboard-protocol.rst`, and not from kitty's code, which is GPL.
+  Where the specification leaves something open, Alacritty's
+  implementation (Apache-2.0) was read to see how another terminal took
+  it. The tests quote the specification section by section.
+- **Flags 1, 2, 4, 8 and 16 are implemented; 32 is not.** Flag 32 adds a
+  serial number to each event for kitty's protocol for opening URLs,
+  which BugTussle does not have. The specification says a terminal
+  reports only the flags it supports, so 32 is never set and never
+  reported, and a program that asks finds out.
+- **Each screen, main and alternate, has its own flags and its own stack
+  of 16.** A push onto a full stack drops the oldest entry and a pop past
+  the bottom resets the flags, as the specification says. The limit is
+  BugTussle's choice; the specification asks only for one.
+- **Both resets clear the flags and stacks of both screens.** The
+  specification does not mention resets. A reset is what a user reaches
+  for when a program has died and left the keyboard in its mode, so it
+  has to undo this; the soft reset already undoes the other keyboard
+  modes.
+- **With the first flag, Enter, Tab and Backspace send their legacy bytes
+  only when nothing is held.** The specification excepts the three keys
+  so that a shell stays usable after a program left the flag on, and
+  does not say whether that covers Shift+Enter. It cannot: telling
+  Shift+Enter from Enter is what programs turn the flag on for.
+  Alacritty reads it the same way. Lock keys do not count as held.
+- **Lock modifiers are left out for keys that type and for those three
+  keys unless every key is reported (flag 8)**, which is the
+  specification's rule for keys that type, extended to the three keys
+  that share its reason. Cursor, editing and function keys carry them
+  under any flag, as the specification's general rule on modifiers has
+  it: Up with Num Lock on is `CSI 1 ; 129 A`.
+- **Under any flag the cursor, editing and function keys use the
+  protocol's forms**: `CSI` where the legacy encoding had `SS3` for
+  application cursor keys, F3 as `CSI 13 ~`, F13 up and the keys with no
+  legacy encoding as numbers in the private use area. The keypad's own
+  numbers come with flag 1 or 8, as the specification says; with only
+  the other flags its cursor keys and Enter are the keys they are named
+  for.
+- **Flag 2 by itself reports repeats and releases of the keys that are
+  escape codes anyway**, and the release of Escape, which is not one of
+  the three excepted keys. The specification defines the flag and does
+  not say what it means without flag 1; this is what Alacritty does.
+- **A key types text when nothing but Shift is held.** With flags 8 and
+  16 a key's text is added only then, or when the host composed it:
+  Control+A and Alt+A carry none. The specification's own Alt example is
+  one where the system used Alt up in making the text.
+- **The key number of text with no key is 0**, as specified, and such
+  text (an input method committing a word) is sent as text unless flag 8
+  is set, and dropped when flag 8 is set without 16: the program asked
+  for keys and not for text.
+- **Alternate keys: the shifted key only with Shift held, and the
+  base-layout key only when it differs from the key.** The first is the
+  specification's rule; the second leaves out a field that would repeat
+  the key's own number.
+- **The first field of a text report's modifiers is left empty when
+  there are none** (`CSI 97 ; ; 97 u`), as in the specification's
+  examples. Alacritty writes a 1 there; both are valid to read.
+- **A control character is never a key or part of a key's text.**
+  `Key::Char` with one sends nothing in any encoding, and one in composed
+  text is dropped. The specification requires the second for reported
+  text; doing it everywhere means nothing the host passes as text can
+  arrive at a program as a control sequence.
+- **Caps Lock capitalises letters in the core**, with Shift undoing it.
+  The host names keys by their unshifted character, so the lock cannot be
+  applied anywhere else. The first keyboard change ignored it; listed
+  under "Expectations changed in T2".
+- **Neovim 0.9 uses the protocol when it finds it**, which the real-app
+  script now shows: it asks with `CSI ? u`, pushes flag 1, and takes
+  Escape as `CSI 27 u` and Control+W as `CSI 119 ; 5 u` from the script.
+  It does this on the alternate screen; back in the shell the flags are
+  clear.
+
 ## 2026-12-14 (T2, the keyboard: legacy encoding)
 
 - **The host names keys; the core encodes them.** A key event says which

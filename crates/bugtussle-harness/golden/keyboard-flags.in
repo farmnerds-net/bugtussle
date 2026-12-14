@@ -1,0 +1,7 @@
+# The kitty keyboard protocol's flags: pushed (CSI > u), set in each of the
+# three ways (CSI = u), asked for (CSI ? u) and popped (CSI < u). 63 asks
+# for a flag BugTussle does not have, which is left out. The flags in
+# force at the end are 5 (1, then 4 added) over the pushed 0 and 31.
+size 12x2
+---
+\e[?u\e[>63u\e[?u\e[>1u\e[=2u\e[?u\e[=5;2u\e[?u\e[=2;3u\e[?u\e[<u\e[?u\e[>1u\e[=4;2u\e[?u

@@ -1,0 +1,6 @@
+# Each screen has its own flags: 1 is pushed on the main screen, 3 and
+# then 8 on the alternate one, where the snapshot is taken. Going back and
+# forth changes neither.
+size 12x2
+---
+\e[>1u\e[?1049h\e[?u\e[>3u\e[>8u\e[?1049l\e[?u\e[?1049h\e[?u

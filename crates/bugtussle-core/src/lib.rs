@@ -9,8 +9,9 @@
 //!
 //! Here so far: the [`parser`], the character [`width`] table, the
 //! [`screen`] model with resizing and the reports a terminal sends back, and
-//! [`input`], which turns key presses into the bytes a program reads.
-//! Selection, the kitty keyboard protocol and mouse reporting follow in T2.
+//! [`input`], which turns key presses into the bytes a program reads, the
+//! legacy way or by the kitty keyboard protocol. Mouse reporting and
+//! selection follow in T2.
 
 pub mod input;
 pub mod parser;

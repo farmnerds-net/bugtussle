@@ -17,6 +17,7 @@ mod base64;
 mod cell;
 mod checksum;
 mod clipboard;
+mod keyboard;
 mod osc;
 mod palette;
 mod rect;
@@ -40,6 +41,8 @@ pub use checksum::{
     CHECKSUM_WHOLE_CHARACTER,
 };
 pub use clipboard::{ClipboardRequest, ClipboardWrite, Selection};
+use keyboard::KeyboardFlags;
+pub use keyboard::MAX_KEYBOARD_STACK;
 pub use palette::{Dynamic, Palette, Rgb, Special, Theme};
 pub use report::MAX_PENDING_REPLY_BYTES;
 pub use shell::{MAX_WORKING_DIRECTORY_BYTES, Marks, WorkingDirectory};
@@ -239,6 +242,9 @@ pub struct Screen {
     link_runs: u64,
     /// Saved cursors, one for the primary screen and one for the alternate.
     saved: [Option<SavedCursor>; 2],
+    /// The kitty keyboard protocol flags and their stacks, one for the
+    /// primary screen and one for the alternate.
+    keyboard: [KeyboardFlags; 2],
     /// XTSAVE: the DEC private modes a program has saved, each with the
     /// value it had. One entry a mode, so no longer than the list of
     /// modes there are.
@@ -330,6 +336,7 @@ impl Screen {
             link_runs: 0,
             saved: [None, None],
             saved_modes: Vec::new(),
+            keyboard: Default::default(),
             top: 0,
             bottom: rows - 1,
             left: 0,
@@ -390,7 +397,7 @@ impl Screen {
     /// The bytes `event` sends to the program under the modes it has set,
     /// without sending or echoing anything. See [`crate::Terminal::key`].
     pub fn encode_key(&self, event: &crate::input::KeyEvent) -> Vec<u8> {
-        crate::input::encode_legacy(event, &self.modes)
+        crate::input::encode(event, &self.modes, self.keyboard_flags())
     }
 
     /// The scroll region as `(top, bottom)` rows, inclusive, counted from 0.
@@ -509,6 +516,9 @@ impl Screen {
     /// of the first problem found. Used by tests and fuzzing; a healthy
     /// screen always returns `Ok`.
     pub fn check_invariants(&self) -> Result<(), String> {
+        if !self.keyboard.iter().all(KeyboardFlags::is_sound) {
+            return Err(format!("keyboard flags out of bounds: {:?}", self.keyboard));
+        }
         if self.left >= self.right && self.cols > 1 || self.right >= self.cols {
             return Err(format!(
                 "margins {}..={} on a screen {} wide",
@@ -1272,6 +1282,9 @@ impl Screen {
         self.modes.application_cursor_keys = fresh.application_cursor_keys;
         self.modes.application_keypad = fresh.application_keypad;
         self.modes.keyboard_locked = fresh.keyboard_locked;
+        // A reset is how a terminal left in a program's keyboard mode is
+        // made usable again.
+        self.reset_keyboard_flags();
         self.modes.reverse_wrap = fresh.reverse_wrap;
         self.modes.reverse_wrap_extended = fresh.reverse_wrap_extended;
         self.modes.left_right_margins = fresh.left_right_margins;
@@ -1909,6 +1922,10 @@ impl Perform for Screen {
             ),
             (b"", b's') => self.save_cursor(),
             (b"", b'u') => self.restore_cursor(),
+            (b"?", b'u') => self.report_keyboard_flags(),
+            (b">", b'u') => self.push_keyboard_flags(params),
+            (b"<", b'u') => self.pop_keyboard_flags(params),
+            (b"=", b'u') => self.set_keyboard_flags(params),
             (b"", b'h' | b'l') => {
                 for &mode in params.flat() {
                     self.set_ansi_mode(mode, action == b'h');

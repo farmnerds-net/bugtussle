@@ -5,6 +5,7 @@ region 0-15
 modes +application-cursor-keys +application-keypad +focus-events +bracketed-paste +mouse-button-event +mouse-sgr
 tabs 8,16,24,32,40,48,56
 screen alternate
+keyboard 1 over 0
 cursor-style 2
 --- screen
 |  1 // A small file to edit.                                |

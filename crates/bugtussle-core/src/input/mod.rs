@@ -10,17 +10,24 @@
 //! settings, plus Alt as an ESC prefix, which xterm calls
 //! `metaSendsEscape` and every current terminal does. The tests in
 //! `tests/keys.rs` name the source of each rule.
+//!
+//! A program that wants more asks for the kitty keyboard protocol, flag by
+//! flag: keys told apart from the control characters they used to share,
+//! repeats and releases, the keys of other layouts, every key as an escape
+//! code, and the text it types. The tests in `tests/kitty_keys.rs` follow
+//! the protocol's specification section by section.
 
+mod kitty;
 mod legacy;
 
-pub(crate) use legacy::encode as encode_legacy;
+pub(crate) use kitty::encode;
 
 /// A key, named for what it is and not for what it sends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Key {
     /// A key that types a character: the character it types with no
     /// modifier held, on the layout in use (`a`, `3`, `;`, `é`). Space is
-    /// `Char(' ')`.
+    /// `Char(' ')`. A control character is not a key and sends nothing.
     Char(char),
     /// Enter, or Return.
     Enter,
@@ -66,6 +73,77 @@ pub enum Key {
     PrintScreen,
     /// Pause.
     Pause,
+    /// A modifier key itself, going down or coming up.
+    Modifier(ModifierKey),
+    /// A media key.
+    Media(MediaKey),
+    /// A key the host cannot name, or no key at all: text from an input
+    /// method arrives this way, in [`KeyEvent::text`].
+    Unidentified,
+}
+
+/// A modifier key, as a key: the event of Shift itself going down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ModifierKey {
+    /// The left Shift.
+    LeftShift,
+    /// The left Control.
+    LeftControl,
+    /// The left Alt.
+    LeftAlt,
+    /// The left Super.
+    LeftSuper,
+    /// The left Hyper.
+    LeftHyper,
+    /// The left Meta.
+    LeftMeta,
+    /// The right Shift.
+    RightShift,
+    /// The right Control.
+    RightControl,
+    /// The right Alt.
+    RightAlt,
+    /// The right Super.
+    RightSuper,
+    /// The right Hyper.
+    RightHyper,
+    /// The right Meta.
+    RightMeta,
+    /// ISO Level 3 Shift, the key most keyboards label AltGr.
+    IsoLevel3Shift,
+    /// ISO Level 5 Shift.
+    IsoLevel5Shift,
+}
+
+/// A media key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MediaKey {
+    /// Play.
+    Play,
+    /// Pause.
+    Pause,
+    /// Play or pause.
+    PlayPause,
+    /// Reverse.
+    Reverse,
+    /// Stop.
+    Stop,
+    /// Fast forward.
+    FastForward,
+    /// Rewind.
+    Rewind,
+    /// Next track.
+    TrackNext,
+    /// Previous track.
+    TrackPrevious,
+    /// Record.
+    Record,
+    /// Volume down.
+    LowerVolume,
+    /// Volume up.
+    RaiseVolume,
+    /// Mute.
+    MuteVolume,
 }
 
 /// A key of the numeric keypad. With Num Lock on the host reports the
@@ -115,7 +193,10 @@ pub enum Keypad {
     Begin,
 }
 
-/// The modifiers held or locked when a key was pressed.
+/// The modifiers held or locked when a key was pressed. For the event of a
+/// modifier key itself, the state after the event: Shift going down has
+/// Shift in it, and Shift coming up has not, unless the other Shift is
+/// still held.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Modifiers(u8);
 
@@ -138,6 +219,13 @@ impl Modifiers {
     pub const CAPS_LOCK: Self = Self(1 << 6);
     /// Num Lock is on.
     pub const NUM_LOCK: Self = Self(1 << 7);
+
+    /// The set with exactly the modifiers of `bits`, in the order
+    /// [`Modifiers::bits`] gives them.
+    #[must_use]
+    pub const fn from_bits(bits: u8) -> Self {
+        Self(bits)
+    }
 
     /// Whether every modifier in `other` is in this set.
     #[must_use]
@@ -223,10 +311,14 @@ pub struct KeyEvent {
     /// the host knows it. Without it a letter is upper-cased and any other
     /// character is left as it is.
     pub shifted: Option<char>,
+    /// For a [`Key::Char`]: the character on the same physical key of a
+    /// standard US keyboard (`c` for the Cyrillic `с`), when the host
+    /// knows it. Programs match shortcuts against it.
+    pub base_layout: Option<char>,
     /// Text the host's keyboard layer composed for this press and that the
     /// key and modifiers alone do not explain: AltGr, a dead key, an input
-    /// method. It is sent as it is, and the modifiers are taken as used
-    /// up in making it.
+    /// method. It is sent as it is, less any control characters, and the
+    /// modifiers are taken as used up in making it.
     pub text: Option<String>,
 }
 
@@ -239,6 +331,7 @@ impl KeyEvent {
             mods: Modifiers::NONE,
             kind: KeyEventKind::Press,
             shifted: None,
+            base_layout: None,
             text: None,
         }
     }
@@ -254,6 +347,13 @@ impl KeyEvent {
     #[must_use]
     pub const fn shifted(mut self, shifted: char) -> Self {
         self.shifted = Some(shifted);
+        self
+    }
+
+    /// The same event, saying which key of a US keyboard this one is.
+    #[must_use]
+    pub const fn base_layout(mut self, base: char) -> Self {
+        self.base_layout = Some(base);
         self
     }
 

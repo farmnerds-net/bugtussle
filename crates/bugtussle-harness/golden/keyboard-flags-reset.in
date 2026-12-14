@@ -1,0 +1,5 @@
+# A soft reset clears the flags and everything pushed, on both screens, so
+# the pop afterwards finds nothing and the snapshot has no keyboard line.
+size 12x2
+---
+\e[>1u\e[>3u\e[?1049h\e[>8u\e[?1049l\e[!p\e[?u\e[<u\e[?u\e[?1049h\e[?u\e[?1049l

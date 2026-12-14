@@ -431,6 +431,18 @@ fn a_key_follows_the_modes_the_program_set() {
 }
 
 #[test]
+fn a_program_that_asks_for_the_kitty_protocol_gets_its_keys_that_way() {
+    // The program pushes the disambiguate flag before reading; Escape then
+    // arrives as a sequence it can tell from the start of any other.
+    let mut session = key_reader("\\033[>1u", 5);
+    session.wait_for_text("ready", PATIENCE).unwrap();
+    assert_eq!(session.terminal().screen().keyboard_flags(), 1);
+    session.key(&KeyEvent::press(Key::Escape)).unwrap();
+    session.wait_for_text("]", PATIENCE).unwrap();
+    assert!(session.shows("[E[27u]"), "{:?}", session.lines());
+}
+
+#[test]
 fn a_key_that_sends_nothing_is_not_an_error_and_a_key_is_recorded_as_typing() {
     let mut session = key_reader("", 1);
     session.wait_for_text("ready", PATIENCE).unwrap();

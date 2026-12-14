@@ -653,6 +653,23 @@ pub fn snapshot(term: &Terminal) -> String {
     if screen.title_modes() != 0 {
         let _ = writeln!(out, "title-modes {}", screen.title_modes());
     }
+    if screen.keyboard_flags() != 0 || !screen.keyboard_flag_stack().is_empty() {
+        let pushed: Vec<String> = screen
+            .keyboard_flag_stack()
+            .iter()
+            .map(u8::to_string)
+            .collect();
+        let _ = writeln!(
+            out,
+            "keyboard {}{}",
+            screen.keyboard_flags(),
+            if pushed.is_empty() {
+                String::new()
+            } else {
+                format!(" over {}", pushed.join(","))
+            }
+        );
+    }
     if screen.pending_window_requests().len() > 0 {
         let requests: Vec<String> = screen
             .pending_window_requests()
