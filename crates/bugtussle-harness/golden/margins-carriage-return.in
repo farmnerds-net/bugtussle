@@ -1,0 +1,13 @@
+# Carriage return with left and right margins at columns 3 and 6, as xterm
+# does it with its default marginOptions. From between the margins it goes
+# to the left margin ("b" before the "aa" of row 1); from right of the
+# right margin, and from left of the left one, to the first column ("c",
+# "d"). NEL returns the same way ("e"). Text that wraps right of the right
+# margin is not a carriage return and continues at the left margin ("h").
+size 10x5
+---
+\e[?69h\e[3;6s\e[1;4Haa\rb
+\e[2;8Hx\rc
+\e[3;2H\rd
+\e[3;9H\eEe
+\e[4;9Hfgh

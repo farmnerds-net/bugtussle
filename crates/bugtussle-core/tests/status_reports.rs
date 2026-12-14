@@ -135,21 +135,26 @@ fn at(input: &str) -> (usize, usize) {
 fn line_feeds_in_new_line_mode_and_next_line_return_as_a_carriage_return_does() {
     // LF, VT and FF with LNM set, and NEL, are a line feed and then a
     // carriage return: to the left margin from between the margins, to
-    // the first column from left of them.
+    // the first column from either side of them (esctest2 SM_LNM_LR;
+    // xterm's `CASE_VMOT` and `CASE_NEL`).
     let margins = "\x1b[?69h\x1b[5;10s";
     for feed in ["\n", "\x0b", "\x0c"] {
         let lnm = format!("{margins}\x1b[20h");
         assert_eq!(at(&format!("{lnm}\x1b[2;7H{feed}")), (2, 4), "{feed:?}");
         assert_eq!(at(&format!("{lnm}\x1b[2;3H{feed}")), (2, 0), "{feed:?}");
+        assert_eq!(at(&format!("{lnm}\x1b[2;15H{feed}")), (2, 0), "{feed:?}");
         // Without LNM the column stays.
         assert_eq!(at(&format!("{margins}\x1b[2;7H{feed}")), (2, 6), "{feed:?}");
     }
     assert_eq!(at(&format!("{margins}\x1b[2;7H\x1bE")), (2, 4));
     assert_eq!(at(&format!("{margins}\x1b[2;3H\x1bE")), (2, 0));
+    assert_eq!(at(&format!("{margins}\x1b[2;15H\x1bE")), (2, 0));
 }
 
 #[test]
 fn text_that_wraps_right_of_the_right_margin_starts_at_the_left_margin() {
+    // Autowrap is not a carriage return: xterm's `WrapLine` puts the
+    // cursor on the left margin wherever the line was.
     let mut term = Terminal::new(20, 6);
     term.advance(b"\x1b[?69h\x1b[5;10s\x1b[2;19Hab");
     assert!(term.screen().cursor().pending_wrap);
@@ -161,8 +166,8 @@ fn text_that_wraps_right_of_the_right_margin_starts_at_the_left_margin() {
 
 #[test]
 fn the_tab_fix_wraps_to_the_left_margin_too() {
-    // `?41`: a tab while a wrap is pending takes the wrap first. One tab
-    // stop, at column 3: from the left margin
+    // `?41`: a tab while a wrap is pending takes the wrap first, and the
+    // wrap is autowrap's. One tab stop, at column 3: from the left margin
     // the tab passes no stop and runs to the right margin; from the first
     // column it would have stopped at 3.
     let mut term = Terminal::new(20, 6);

@@ -4,6 +4,44 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-14 (T2, carriage return and cursor restore with margins)
+
+- **A carriage return from right of the right margin goes to the first
+  column.** With left and right margins set, the cursor returns to the
+  left margin only from between the two margins; from outside them on
+  either side it returns to the first column, whatever row it is on. In
+  origin mode it always returns to the left margin. This is xterm's
+  `CarriageReturn` with its default `marginOptions` of 7, which is also
+  what esctest2 is told BugTussle does (`--xterm-margin-opts=7`). LF, VT
+  and FF in new-line mode, and NEL, return the same way, since in xterm
+  each is an index followed by that carriage return. XTMARGINS, the
+  sequence xterm 413 added to switch these options, is not implemented.
+- **Autowrap is not a carriage return.** Text that wraps continues at
+  the left margin wherever the line was, as xterm's `WrapLine` has it,
+  and so does the wrap a tab takes first under `?41`.
+- **`NEL_MovesDoesNotScrollOutsideLeftRight` is skipped**, the one
+  esctest2 test skipped for being wrong and not for asking for something
+  BugTussle will not have. It expects NEL from right of the right margin
+  to end on the left margin. For margin option 2 it first moves its own
+  starting point to column 1, then asks the suite's model of carriage
+  return where column 1 returns to, and the model answers "the left
+  margin". xterm's source says the first column, and `SM_LNM_LR`, which
+  checks the same motion without that extra step, expects the first
+  column. The two tests cannot both pass under one option value. The
+  other way out was to keep the old behaviour and tell esctest2 the
+  options are 5, which passes all three option-dependent tests with no
+  skip, and was turned down because it leaves BugTussle unlike a stock
+  xterm for the sake of a test that disagrees with xterm. Two core tests
+  hold the behaviour the skipped test would have checked. Put to J.D. on
+  2026-12-13 with this recommendation; he said to continue.
+- **A cursor restored in origin mode stops at the right and bottom
+  margins.** Found while testing the above: xterm's `CursorRestoreFlags`
+  sends the saved position through the same addressing as CUP when the
+  restored state has origin mode on, so margins set after the save still
+  hold it. It does not pull the cursor right to the left margin or down
+  to the top one, and neither does BugTussle. Out of origin mode the
+  cursor goes back exactly where it was.
+
 ## 2026-12-13 (T2, status reports, saved modes)
 
 - **The DEC status requests are answered as a terminal with nothing

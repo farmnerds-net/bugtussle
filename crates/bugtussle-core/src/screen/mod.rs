@@ -734,16 +734,25 @@ impl Screen {
         self.cursor.pending_wrap = false;
     }
 
-    /// CR: to the left margin, or to the left edge of the screen when the
-    /// cursor is already left of the margin. In origin mode always to the
-    /// margin (esctest2 CR_MovesToLeftOfScreenWhenLeftOfLeftMargin and
-    /// CR_MovesToLeftMarginWhenLeftOfLeftMarginInOriginMode).
+    /// CR: to the left margin from between the left and right margins,
+    /// and to the left edge of the screen from outside them on either
+    /// side, whatever the row. In origin mode always to the margin. This
+    /// is xterm's `CarriageReturn` with its default `marginOptions`, 7
+    /// (esctest2 CR_MovesToLeftOfScreenWhenLeftOfLeftMargin,
+    /// CR_MovesToLeftMarginWhenLeftOfLeftMarginInOriginMode, SM_LNM_LR).
     fn carriage_return(&mut self) {
-        self.cursor.col = if self.cursor.col >= self.left || self.modes.origin {
+        self.cursor.col = if self.in_margins() || self.modes.origin {
             self.left
         } else {
             0
         };
+        self.cursor.pending_wrap = false;
+    }
+
+    /// Where autowrap continues: the left margin, wherever the cursor was.
+    /// It is not a carriage return (xterm's `WrapLine`).
+    fn continue_at_left_margin(&mut self) {
+        self.cursor.col = self.left;
         self.cursor.pending_wrap = false;
     }
 
@@ -872,8 +881,7 @@ impl Screen {
         // The curses fix (`?41`): take the pending wrap before tabbing. A
         // wrap is only ever pending with autowrap on.
         if self.modes.tab_wraps_first && self.cursor.pending_wrap {
-            self.cursor.pending_wrap = false;
-            self.carriage_return();
+            self.continue_at_left_margin();
             self.index();
         }
         let limit = self.right_limit();
@@ -1175,8 +1183,15 @@ impl Screen {
         match self.saved[usize::from(self.alternate_active)].clone() {
             Some(saved) => {
                 self.cursor = saved.cursor;
-                // The margins may have moved since the cursor was saved; a
-                // wrap is only pending at the end of a line.
+                // The margins may have moved since the cursor was saved.
+                // In origin mode xterm addresses the saved position as CUP
+                // would, which stops at the right and bottom margins
+                // (`CursorRestoreFlags`).
+                if saved.origin {
+                    self.cursor.col = self.cursor.col.min(self.right);
+                    self.cursor.row = self.cursor.row.min(self.bottom);
+                }
+                // A wrap is only pending at the end of a line.
                 if self.cursor.col != self.right && self.cursor.col != self.cols - 1 {
                     self.cursor.pending_wrap = false;
                 }
@@ -1572,7 +1587,7 @@ impl Screen {
             line.turned = true;
         }
         self.index();
-        self.carriage_return();
+        self.continue_at_left_margin();
     }
 
     /// A zero-width character: it joins the character before the cursor.
