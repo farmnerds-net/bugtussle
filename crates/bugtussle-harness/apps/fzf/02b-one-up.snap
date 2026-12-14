@@ -1,0 +1,33 @@
+size 40x12
+cursor 11,4
+pen default
+region 0-11
+modes +mouse-normal +mouse-button-event +mouse-sgr
+tabs 8,16,24,32
+screen alternate
+--- screen
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|> damson                                |
+|  banana                                |
+|  2/7 ───────────────────────────────── |
+|> an                                    |
+--- styles
+8: 0 fg=161 bg=236 bold
+8: 1 bg=236
+8: 2 fg=254 bg=236 bold
+8: 3 fg=151 bg=236 bold
+8: 4-6 fg=254 bg=236 bold
+8: 7 fg=151 bg=236 bold
+9: 0 bg=236
+9: 3-4 fg=108
+10: 2-4 fg=144
+10: 5-38 fg=59
+11: 0 fg=110 bold
+11: 2-3 bold

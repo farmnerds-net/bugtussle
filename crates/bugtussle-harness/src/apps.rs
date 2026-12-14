@@ -21,6 +21,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use bugtussle_core::input::{Key, KeyEvent, Modifiers};
 use bugtussle_pty::Command;
 
 use crate::golden::{snapshot, unescape};
@@ -220,6 +221,18 @@ impl Script {
         self.session
             .send(&bytes)
             .map_err(|error| format!("{}: typing {keys:?}: {error}", self.name))
+    }
+
+    /// Presses `key` with `mods` held: the program is sent what the
+    /// terminal's key encoder makes of it, as a window would send it.
+    ///
+    /// # Errors
+    ///
+    /// When the program has gone.
+    pub fn press(&mut self, key: Key, mods: Modifiers) -> Result<(), String> {
+        self.session
+            .key(&KeyEvent::press(key).with(mods))
+            .map_err(|error| format!("{}: pressing {key:?}: {error}", self.name))
     }
 
     /// Waits until some line of the screen contains `text`, and then for

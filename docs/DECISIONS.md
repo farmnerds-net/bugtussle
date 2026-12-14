@@ -4,6 +4,67 @@ Dated decisions made while building BugTussle, newest first. The spec's own
 "Decisions" and "Decisions made" sections (settled by J.D. on 2026-12-12) are
 not repeated here; this file holds everything decided after that.
 
+## 2026-12-14 (T2, the keyboard: legacy encoding)
+
+- **The host names keys; the core encodes them.** A key event says which
+  key (by what it is: a character key, Enter, F5, keypad 7), which
+  modifiers were held or locked, and whether it went down, repeated or
+  came up. `Terminal::key` answers with the bytes to write to the
+  program, for the modes the program has set. No layout or platform
+  knowledge is in the core: the host says what character a key types and,
+  when it knows, what Shift makes of it.
+- **The legacy encoding is xterm's for a PC keyboard with its default
+  settings**, taken from its control sequences document and `input.c`:
+  cursor keys and Home and End as `CSI` or, with DECCKM, `SS3`; the
+  editing and function keys as `CSI number ~`; F1 to F4 as `SS3 P` to
+  `S`; modifiers as a second parameter, 1 plus Shift (1), Alt (2) and
+  Control (4); F13 to F20 with the VT220's numbers and F21 up numbered
+  from 42; the menu key as the VT220's Do key.
+- **Alt puts ESC in front of what the key sends.** xterm calls this
+  `metaSendsEscape`. Built with its defaults it has it off and sets the
+  eighth bit of the character instead, which cannot work in UTF-8.
+  Every current terminal sends the ESC, and programs expect it.
+- **Control turns a character into a control character by Xlib's rule**
+  (`XLookupString`, read from libX11's `KeyBind.c`): `@` to `~` and space
+  lose their top bits; 2 is NUL, 3 to 7 are ESC to US, 8 is DEL, `/` is
+  US; anything else is left alone. xterm's one addition is kept: Control
+  with `?` is DEL. As in X, the rule is applied to the character Shift
+  gave, so Control+Shift+2 on a US keyboard is NUL by way of `@`.
+- **Backspace sends DEL, and BS with Control; DECBKM (`?67`) swaps
+  them.** xterm's own default is BS unless it is built or configured
+  otherwise, and Linux distributions configure it to DEL; `kbs` in
+  Ubuntu's terminfo entry for `xterm-256color`, which is what programs
+  look the key up in, is DEL.
+- **Super, Hyper, Meta and the lock keys do not appear in the legacy
+  encoding.** xterm leaves Meta out of its parameters unless
+  `alwaysUseMods` is set. They will be reported under the kitty keyboard
+  protocol, which has a place for them.
+- **The keypad follows xterm, Num Lock included.** In numeric mode a
+  keypad key sends the character on it, whatever is held. With the
+  application keypad on (DECKPAM, `?66`) it sends its `SS3` code, with
+  xterm's modifier parameter between the two when something is held,
+  unless Num Lock is lit, which overrides application mode: vim turns
+  the application keypad on at startup and expects digits. The keypad's
+  cursor and editing keys (what the host reports with Num Lock off) are
+  the keys they are named for, as in xterm, which converts them before
+  anything else. A host on a platform without Num Lock says it is on.
+- **Composed text is sent as it is.** When the host's keyboard layer
+  made text the key and modifiers do not explain (AltGr, a dead key, an
+  input method), the event carries the text and the modifiers are taken
+  as used up in making it. How Windows reports those is T4's work.
+- **Keys with no legacy encoding send nothing**: Caps Lock, Scroll Lock,
+  Num Lock, Print Screen, Pause, and any key coming up. kitty sends
+  `CSI u` for some of these even in legacy mode; xterm sends nothing,
+  and a program that never asked for `CSI u` cannot read it.
+- **With SRM reset, what a key sends is also shown on the terminal.**
+  xterm echoes everything it sends this way, its own reports included;
+  BugTussle echoes what is typed and not its reports.
+- **A locked keyboard (KAM) sends nothing**, as in xterm.
+- **The real-app scripts press keys through the encoder** where they
+  used to type the bytes: Page Down and End in less, Page Up in tmux's
+  copy mode, the cursor keys in vim (which sets application cursor
+  keys) and fzf. The stored screens did not change.
+
 ## 2026-12-14 (T2, real-app scripts)
 
 - **A real-app script is a test that types at a real program and compares

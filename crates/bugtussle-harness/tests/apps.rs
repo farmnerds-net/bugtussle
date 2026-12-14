@@ -13,6 +13,7 @@
 
 use std::path::Path;
 
+use bugtussle_core::input::{Key, Modifiers};
 use bugtussle_harness::apps::{Sandbox, Script};
 use bugtussle_pty::Command;
 
@@ -95,6 +96,16 @@ fn vim_edits_a_file() {
         vim.settle()?;
         vim.check("04-split-in-two");
 
+        // The keys themselves, as the terminal encodes them: vim has set
+        // application cursor keys, so they go as SS3 sequences.
+        vim.press(Key::Up, Modifiers::NONE)?;
+        vim.press(Key::Up, Modifiers::NONE)?;
+        vim.press(Key::End, Modifiers::NONE)?;
+        vim.wait_for("2,11")?;
+        vim.press(Key::PageDown, Modifiers::NONE)?;
+        vim.settle()?;
+        vim.check("05-moved-with-the-keys");
+
         vim.keys(":q!\\r:q!\\r")?;
         Ok(())
     });
@@ -128,7 +139,7 @@ fn less_pages_through_a_file() {
         less.wait_for("lines.txt")?;
         less.check("01-first-page");
 
-        less.keys(" ")?;
+        less.press(Key::PageDown, Modifiers::NONE)?;
         less.wait_for("line 22")?;
         less.check("02-second-page");
 
@@ -136,7 +147,7 @@ fn less_pages_through_a_file() {
         less.wait_for("line 41")?;
         less.check("03-search-highlights");
 
-        less.keys("G")?;
+        less.press(Key::End, Modifiers::NONE)?;
         less.wait_for("(END)")?;
         less.check("04-end-of-file");
 
@@ -316,7 +327,14 @@ fn fzf_filters_a_list() {
         fzf.wait_for("2/7")?;
         fzf.check("02-filtered");
 
-        fzf.keys("\\r")?;
+        // Up to the other match and back down again.
+        fzf.press(Key::Up, Modifiers::NONE)?;
+        fzf.settle()?;
+        fzf.check("02b-one-up");
+        fzf.press(Key::Down, Modifiers::NONE)?;
+        fzf.settle()?;
+
+        fzf.press(Key::Enter, Modifiers::NONE)?;
         fzf.wait_for("chosen: 0")?;
         fzf.check("03-back-in-the-shell");
 
@@ -401,7 +419,7 @@ fn tmux_splits_scrolls_back_and_nests() {
         // position, so this screen is looked at here and not stored.
         tmux.keys("\\x02[")?;
         tmux.wait_for("[0/103]")?;
-        tmux.keys("\\e[5~")?;
+        tmux.press(Key::PageUp, Modifiers::NONE)?;
         tmux.wait_for("[17/103]")?;
         let lines = tmux.session().lines();
         let right_pane: Vec<&str> = lines

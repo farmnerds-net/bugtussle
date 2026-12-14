@@ -23,7 +23,7 @@ J.D. settled how esctest2 counts on Windows (2026-12-13): record the Linux run, 
 | --- | --- |
 | Walk the spec's "v1 must" table against the code and list what is missing | Done (2026-12-14). Everything the table asks of the screen is there and tested: controls, escape sequences, cursor and editing, margins, SGR, the private modes, reports, OSC, Unicode, resize. Missing are the three rows that go the other way, from the user to the program: keyboard encoding, mouse encoding (the modes are tracked), and selection. They are the next three items |
 | Selection in the core | Not started |
-| Input encoder: xterm legacy keys, application cursor and keypad modes, the kitty keyboard protocol, focus events, bracketed paste with escapes stripped | Not started |
+| Input encoder: xterm legacy keys, application cursor and keypad modes, the kitty keyboard protocol, focus events, bracketed paste with escapes stripped | Legacy keys done: every key of a PC keyboard with Shift, Alt and Control, application cursor keys and keypad, Num Lock, new-line mode, the backarrow mode, the keyboard lock and local echo. Next: the kitty keyboard protocol, then focus events and paste. Whether to do xterm's modifyOtherKeys, and the key codes XTGETTCAP is asked for, are decided with the kitty protocol |
 | Mouse reporting in the encodings the spec lists | Modes are tracked; encoding not started |
 | `bugtussle-pty`: ConPTY on Windows, the Unix PTY elsewhere | Unix PTY done and tested with real programs on Linux; ConPTY next |
 | esctest2 runner in the harness, run from CI at a pinned commit (it is GPL: run as a program, never copied) | Done. The failing tests are listed in `crates/bugtussle-harness/esctest2/failing.txt`, which may only shrink |
@@ -73,6 +73,7 @@ faster scrolling (T5), a palette-changed signal for the renderer (T3).
 - The Release workflow has run end to end (2026-12-13, on J.D.'s tag pushes): it created the releases and attached Windows and Linux builds.
 - Tags and releases put right by J.D. (2026-12-13): `v0.0.0` on `577c885`, `v0.1.0` on `66bcd73`, both published with builds and their reports as notes.
 - Release workflow: a draft left behind by a moved tag is published again, not reused as a draft. The logic moved to `scripts/release-create.sh`, tested in CI against a stand-in for `gh`.
+- T2: the keyboard, the legacy way. The core turns key presses into what xterm sends for them, and the real-app scripts now press real keys.
 - T2: real-app scripts. Nine programs driven on a real pseudo-terminal and compared screen by screen, in CI on Linux; sessions can be recorded.
 - T2: device attributes settled. BugTussle answers as a VT520 with the features it has, and gives xterm's patch level 414 as its version, as programs expecting an xterm read that number. DECXCPR reports the page. The esctest2 failing list is empty.
 - T2: carriage return from right of the right margin goes to the first column, as xterm's does; a cursor restored in origin mode stops at the right and bottom margins. `SM_LNM_LR` passes and the NEL test that contradicts it is skipped with the reason: 5 left.
