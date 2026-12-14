@@ -1,0 +1,12 @@
+size 10x5
+cursor 4,3
+pen default
+region 0-4 columns 2-5
+modes +left-right-margins
+tabs 8
+--- screen
+|  baa     |
+|c      x  |
+|d         |
+|e       fg|
+|  h       |

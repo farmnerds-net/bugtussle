@@ -160,9 +160,35 @@ fn carriage_return_goes_to_the_left_margin_from_inside() {
         cursor(&term(20, 3, "\x1b[?69h\x1b[5;10s\x1b[1;5H\r")),
         (5, 1)
     );
+    // From on the right margin too.
+    assert_eq!(
+        cursor(&term(20, 3, "\x1b[?69h\x1b[5;10s\x1b[1;10H\r")),
+        (5, 1)
+    );
+}
+
+#[test]
+fn carriage_return_goes_to_the_screen_edge_from_right_of_the_right_margin() {
+    // xterm's `CarriageReturn` with its default `marginOptions` (7): past
+    // the right margin the cursor is outside the margins as much as it is
+    // left of the left one, and returns to the first column. esctest2
+    // SM_LNM_LR. This used to expect the left margin.
     assert_eq!(
         cursor(&term(20, 3, "\x1b[?69h\x1b[5;10s\x1b[1;15H\r")),
-        (5, 1)
+        (1, 1)
+    );
+    assert_eq!(
+        cursor(&term(20, 3, "\x1b[?69h\x1b[5;10s\x1b[1;11H\r")),
+        (1, 1)
+    );
+    // Whatever the top and bottom margins are, and wherever the row is.
+    assert_eq!(
+        cursor(&term(20, 6, "\x1b[?69h\x1b[5;10s\x1b[2;3r\x1b[5;15H\r")),
+        (1, 5)
+    );
+    assert_eq!(
+        cursor(&term(20, 6, "\x1b[?69h\x1b[5;10s\x1b[2;3r\x1b[5;7H\r")),
+        (5, 5)
     );
 }
 
@@ -178,14 +204,62 @@ fn carriage_return_goes_to_the_screen_edge_from_left_of_the_margin() {
     // cursor is already at the margin and stays there.
     let t = term(20, 3, "\x1b[?69h\x1b[5;10s\x1b[?6h\x1b[1;4H\rx");
     assert_eq!(lines(&t)[0], "    x");
-    // HPA is not relative to the margin, so it can put the cursor left of
-    // it with origin mode on. That is the case the esctest2 test is named
-    // for: carriage return then goes to the margin, not the screen edge.
+    // HPA cannot either, since it is addressed as CHA is.
     assert_eq!(
         cursor(&term(20, 3, "\x1b[?69h\x1b[5;10s\x1b[?6h\x1b[2`\r")),
         (5, 1)
     );
     assert_eq!(cursor(&term(20, 3, "\x1b[?69h\x1b[5;10s\x1b[2`\r")), (1, 1));
+    // A restored cursor can be left of the margin with origin mode on: it
+    // was saved in origin mode before the margins were set. That is the
+    // case the esctest2 test is named for: carriage return goes to the
+    // margin, not the screen edge.
+    let saved_at_2 = "\x1b[?6h\x1b[1;2H\x1b7\x1b[?6l\x1b[?69h\x1b[5;10s\x1b8";
+    assert_eq!(cursor(&term(20, 3, saved_at_2)), (2, 1));
+    assert_eq!(cursor(&term(20, 3, &format!("{saved_at_2}\r"))), (5, 1));
+}
+
+#[test]
+fn a_cursor_restored_in_origin_mode_stays_inside_the_right_and_bottom_margins() {
+    // xterm's `CursorRestoreFlags`: with origin mode restored, the saved
+    // position goes through the same addressing as CUP, which stops at
+    // the right and bottom margins. The margins here were set after the
+    // cursor was saved.
+    let saved = "\x1b[?6h\x1b[6;15H\x1b7\x1b[?6l";
+    assert_eq!(
+        cursor(&term(20, 8, &format!("{saved}\x1b[?69h\x1b[5;10s\x1b8"))),
+        (10, 6)
+    );
+    assert_eq!(
+        cursor(&term(20, 8, &format!("{saved}\x1b[2;4r\x1b8"))),
+        (15, 4)
+    );
+    assert_eq!(
+        cursor(&term(
+            20,
+            8,
+            &format!("{saved}\x1b[?69h\x1b[5;10s\x1b[2;4r\x1b8")
+        )),
+        (10, 4)
+    );
+    // Origin mode is back on with it.
+    assert_eq!(
+        cursor(&term(
+            20,
+            8,
+            &format!("{saved}\x1b[?69h\x1b[5;10s\x1b[2;4r\x1b8\x1b[H")
+        )),
+        (5, 2)
+    );
+    // Saved out of origin mode, the cursor goes back exactly where it was.
+    assert_eq!(
+        cursor(&term(
+            20,
+            8,
+            "\x1b[6;15H\x1b7\x1b[?69h\x1b[5;10s\x1b[2;4r\x1b8"
+        )),
+        (15, 6)
+    );
 }
 
 #[test]
