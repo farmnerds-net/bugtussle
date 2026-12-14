@@ -79,12 +79,43 @@ jobs:
         env:
           ESCTEST2_DIR: ${{ runner.temp }}/esctest2
 
-      # The real-app scripts drive real programs: Ubuntu's own packages,
-      # the versions crates/bugtussle-harness/apps/README.md names. The
-      # notice puts the versions where the agent building this can read
-      # them.
-      - name: Install the programs the real-app scripts drive
-        if: runner.os == 'Linux'
+      - name: Build the binary
+        run: cargo build --locked -p bugtussle-app
+
+      - name: Smoke-run the binary
+        shell: bash
+        run: ./target/debug/bugtussle --version
+
+  # The real-app scripts drive real programs and compare with stored
+  # screens, so they need the versions the screens were stored from:
+  # Ubuntu 24.04's own packages, named in
+  # crates/bugtussle-harness/apps/README.md. That is why this job names
+  # the release and does not follow ubuntu-latest, which moves on to newer
+  # programs. The notice puts the versions where the agent building this
+  # can read them.
+  apps:
+    name: real-app scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the pinned toolchain
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          echo "RUSTC_VERSION=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_ENV"
+
+      - name: Cache Cargo registry and build output
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: cargo-apps-${{ runner.os }}-${{ env.RUSTC_VERSION }}-${{ hashFiles('Cargo.lock') }}
+
+      - name: Install the programs the scripts drive
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
@@ -93,15 +124,7 @@ jobs:
           echo "::notice title=real-app script programs::$versions"
 
       - name: Real-app scripts
-        if: runner.os == 'Linux'
         run: cargo test --locked -p bugtussle-harness --test apps -- --ignored
-
-      - name: Build the binary
-        run: cargo build --locked -p bugtussle-app
-
-      - name: Smoke-run the binary
-        shell: bash
-        run: ./target/debug/bugtussle --version
 
   deps:
     name: dependency gates

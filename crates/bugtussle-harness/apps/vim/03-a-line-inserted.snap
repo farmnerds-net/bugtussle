@@ -1,6 +1,6 @@
 size 60x16
-cursor 3,23
-pen bold
+cursor 3,22
+pen bold inverse
 region 0-15
 modes +application-cursor-keys +application-keypad +focus-events +bracketed-paste
 tabs 8,16,24,32,40,48,56
@@ -20,8 +20,8 @@ screen alternate
 |~                                                           |
 |~                                                           |
 |~                                                           |
-|hello.rs [+]                              4,20           All|
-|-- INSERT --                                                |
+|hello.rs [+]                              4,19           All|
+|                                                            |
 --- styles
 0: 0-3 fg=11
 0: 4-27 fg=14
@@ -48,4 +48,3 @@ screen alternate
 12: 0-59 fg=12
 13: 0-59 fg=12
 14: 0-59 bold inverse
-15: 0-11 bold

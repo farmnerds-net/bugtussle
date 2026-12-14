@@ -14,9 +14,19 @@ not repeated here; this file holds everything decided after that.
   checks, a step checked twice and a program that does not end by itself
   are failures too.
 - **The scripts are ignored by default and CI runs all of them**, the same
-  arrangement as esctest2: they need programs installed. CI installs
-  Ubuntu 24.04's own packages with apt and prints their versions in a
-  notice. A program that is missing fails its script.
+  arrangement as esctest2: they need programs installed. A program that
+  is missing fails its script.
+- **They run in a CI job of their own on `ubuntu-24.04`, by name.** A
+  stored screen is right for one version of a program. `ubuntu-latest`
+  had already moved to a newer Ubuntu, which the first run showed: four
+  scripts differed, none through a fault of the terminal (vim's ruler on
+  unasked, Neovim's new default colours, less leaving the cursor one
+  column further, fzf turning on bracketed paste). 24.04 is what the
+  workspace runs, so what CI sees can be reproduced and read there. The
+  job installs the programs with apt and prints their versions in a
+  notice. It is a new check, so it is not one of the required ones;
+  the agent waits for it like the rest. The existing jobs stay on
+  `ubuntu-latest`.
 - **Each script gets an empty home directory and a fixed environment**, and
   programs start without configuration, so a screen shows the terminal's
   behaviour and not the machine's. Where a program shows the machine or

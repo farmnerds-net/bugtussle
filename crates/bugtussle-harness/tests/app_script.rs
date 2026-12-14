@@ -127,6 +127,29 @@ fn a_program_that_does_not_end_fails() {
 }
 
 #[test]
+fn waiting_for_text_to_go() {
+    let home = Sandbox::new("script-gone").unwrap();
+    // "busy" is printed, and wiped when a line is typed.
+    let command = home.command("sh").args([
+        "-c",
+        "printf busy; read line; printf '\\033[H\\033[2Jdone'; read line",
+    ]);
+    let mut script = Script::start("gone", &home.path().join("stored"), &command, 20, 4)
+        .unwrap()
+        .blessing(true)
+        .patience(Duration::from_millis(500));
+    script.wait_for("busy").unwrap();
+    // It is still there: the wait gives up and says what it waited for.
+    let error = script.wait_until_gone("busy").unwrap_err();
+    assert!(error.contains("the text \"busy\" to go"), "{error}");
+    script.keys("\\r").unwrap();
+    script.wait_until_gone("busy").unwrap();
+    assert!(script.session().shows("done"));
+    script.keys("\\r").unwrap();
+    script.finish().unwrap();
+}
+
+#[test]
 fn every_failure_is_reported_not_only_the_first() {
     let home = Sandbox::new("script-all").unwrap();
     let mut script = script(&home, "hello", false);

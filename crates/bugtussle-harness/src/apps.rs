@@ -236,6 +236,27 @@ impl Script {
             .map_err(|error| format!("{}: {error}", self.name))
     }
 
+    /// Waits until no line of the screen contains `text` any more, and
+    /// then for the program to finish drawing.
+    ///
+    /// # Errors
+    ///
+    /// When the text stays or the program does not stop writing, with the
+    /// screen as it was.
+    pub fn wait_until_gone(&mut self, text: &str) -> Result<(), String> {
+        let patience = self.patience;
+        self.session
+            .wait_for(&format!("the text {text:?} to go"), patience, |terminal| {
+                !terminal
+                    .screen()
+                    .lines()
+                    .iter()
+                    .any(|line| line.contains(text))
+            })
+            .and_then(|()| self.session.settle(QUIET, patience))
+            .map_err(|error| format!("{}: {error}", self.name))
+    }
+
     /// Waits for the program to finish drawing, when nothing on the screen
     /// marks that it has.
     ///

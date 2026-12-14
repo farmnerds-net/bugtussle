@@ -84,8 +84,11 @@ fn vim_edits_a_file() {
         vim.wait_for("hello.rs ")?;
         vim.check("02-syntax-and-status-line");
 
+        // Escape ends the insert once vim has waited to see that no key
+        // code follows it; the mode line says when.
         vim.keys("3Go    let unused = 1;\\e")?;
         vim.wait_for("let unused")?;
+        vim.wait_until_gone("-- INSERT --")?;
         vim.check("03-a-line-inserted");
 
         vim.keys(":vsplit\\r")?;
@@ -337,6 +340,7 @@ fn neovim_edits_a_file() {
 
         nvim.keys(":set number\\r3Go    let unused = 1;\\e")?;
         nvim.wait_for("let unused")?;
+        nvim.wait_until_gone("-- INSERT --")?;
         nvim.check("02-a-line-inserted");
 
         nvim.keys(":split\\r")?;

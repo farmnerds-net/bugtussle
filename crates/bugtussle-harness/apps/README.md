@@ -16,12 +16,17 @@ cargo test -p bugtussle-harness --test apps -- --ignored
 ```
 
 They are ignored by default because they need the programs installed. CI
-installs them and runs every script on Linux, on every pull request. A
-program that is missing fails its script; nothing is skipped quietly.
+installs them and runs every script on every pull request, in a job of its
+own (`real-app scripts`). A program that is missing fails its script;
+nothing is skipped quietly.
 
 ## The programs
 
-Ubuntu 24.04's own packages, which is what `ubuntu-latest` installs:
+Ubuntu 24.04's own packages. The CI job names that release
+(`ubuntu-24.04`) and does not follow `ubuntu-latest`: a stored screen is
+only right for the version of the program it was stored from, and 24.04 is
+also what the workspace the scripts are written in runs, so a failure in CI
+can be reproduced and read there.
 
 | Script | Program | What it does |
 | --- | --- | --- |
@@ -54,7 +59,17 @@ tests the machine and not the terminal.
   script looks for what is always there and stores nothing: htop's whole
   screen, and tmux's copy mode, which prints the time a line was written.
 - Nothing waits for a fixed time. Every step waits for something on the
-  screen, then for the program to stop writing.
+  screen, then for the program to stop writing. After Escape in vim that
+  something is the mode line going: vim waits up to a second to see
+  whether a key code follows.
+
+Newer versions of the programs draw differently in ways that have nothing
+to do with the terminal. The scripts' first CI run was on a newer Ubuntu
+by accident, and four of the nine differed: vim 9.1.2141 shows its ruler
+unasked, Neovim 0.11 has new default colours, less 668 leaves the cursor a
+column further right, and fzf 0.67 turns on bracketed paste. When the
+workspace moves to a newer Ubuntu, the job moves with it and every screen
+is read again.
 
 tmux drops keys typed in the same write as a key that opens its command
 prompt or copy mode. It does so on a bare pseudo-terminal with no terminal
