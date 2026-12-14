@@ -142,14 +142,19 @@ fn shared(style: Style, other: &Style) -> Style {
     }
 }
 
-/// The crate version as one number, for the secondary device attributes:
-/// 1.2.3 becomes 10203.
-fn version_number() -> u32 {
-    crate::VERSION
-        .split('.')
-        .map(|part| part.parse::<u32>().unwrap_or(0))
-        .fold(0, |number, part| number * 100 + part.min(99))
-}
+/// The patch level of the xterm the core is checked against. It is the
+/// version in the secondary device attributes: a program that sees
+/// `TERM=xterm-256color` reads that number as an xterm patch level and
+/// decides from it what the terminal can do.
+const XTERM_PATCH: u16 = 414;
+
+/// The primary device attributes: a level-5 terminal (65) with 132 columns
+/// (1), selective erase (6), horizontal scrolling (21), ANSI colour (22)
+/// and rectangular editing (28). These are the entries of xterm's list for
+/// a VT520 that BugTussle has; the printer, user-defined keys, national and
+/// technical character sets, locator, state interrogation and windows it
+/// also lists are not claimed.
+const PRIMARY_ATTRIBUTES: &str = "\x1b[?65;1;6;21;22;28c";
 
 impl Screen {
     /// The replies waiting to be sent to the program, without removing them.
@@ -187,11 +192,14 @@ impl Screen {
                 };
                 let row = self.cursor.row.saturating_sub(first_row) + 1;
                 let col = self.cursor.col.saturating_sub(first_col) + 1;
-                // From the VT400s DECXCPR also gives the page. That waits
-                // for the decision on which terminal BugTussle says it is
-                // (DA2): programs take the shape of this reply from that.
-                let marker = if private { "?" } else { "" };
-                self.reply(&format!("\x1b[{marker}{row};{col}R"));
+                // DECXCPR also gives the page, always 1, from the VT330
+                // on: for the VT520 BugTussle says it is, from level 3.
+                if private && level >= 3 {
+                    self.reply(&format!("\x1b[?{row};{col};1R"));
+                } else {
+                    let marker = if private { "?" } else { "" };
+                    self.reply(&format!("\x1b[{marker}{row};{col}R"));
+                }
             }
             // Printer: none.
             (15, true) if level >= 2 => self.reply("\x1b[?13n"),
@@ -296,22 +304,23 @@ impl Screen {
         self.reply(&format!("\x1b[{parameters}m"));
     }
 
-    /// Primary device attributes, `CSI c`: a VT220 with ANSI colour.
+    /// Primary device attributes, `CSI c`.
     pub(super) fn primary_attributes(&mut self, params: &Params) {
         if params.get_or(0, 0) == 0 {
-            self.reply("\x1b[?62;22c");
+            self.reply(PRIMARY_ATTRIBUTES);
         }
     }
 
     /// DECID, `ESC Z`: answered like the primary device attributes.
     pub(super) fn reply_device_id(&mut self) {
-        self.reply("\x1b[?62;22c");
+        self.reply(PRIMARY_ATTRIBUTES);
     }
 
-    /// Secondary device attributes, `CSI > c`.
+    /// Secondary device attributes, `CSI > c`: a VT520 (64), the xterm
+    /// patch level, no ROM cartridge.
     pub(super) fn secondary_attributes(&mut self, params: &Params) {
         if params.get_or(0, 0) == 0 {
-            self.reply(&format!("\x1b[>1;{};0c", version_number()));
+            self.reply(&format!("\x1b[>64;{XTERM_PATCH};0c"));
         }
     }
 
