@@ -16,6 +16,7 @@ use std::process::ExitStatus;
 use std::time::{Duration, Instant};
 
 use bugtussle_core::Terminal;
+use bugtussle_core::input::KeyEvent;
 use bugtussle_core::screen::{
     Dimension, Fullscreen, Maximize, Selection, WindowInfo, WindowRequest,
 };
@@ -391,6 +392,21 @@ impl Session {
         self.pty.write_all(bytes)?;
         self.note(Event::Typed(bytes.to_vec()));
         Ok(())
+    }
+
+    /// Presses a key: sends the program what the terminal's key encoder
+    /// makes of `event` under the modes the program has set.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::Pty`] when the program has gone.
+    pub fn key(&mut self, event: &KeyEvent) -> Result<(), SessionError> {
+        let bytes = self.terminal.key(event);
+        if bytes.is_empty() {
+            Ok(())
+        } else {
+            self.send(&bytes)
+        }
     }
 
     /// Changes the terminal's size and tells the program.

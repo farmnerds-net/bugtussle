@@ -387,6 +387,12 @@ impl Screen {
         &self.modes
     }
 
+    /// The bytes `event` sends to the program under the modes it has set,
+    /// without sending or echoing anything. See [`crate::Terminal::key`].
+    pub fn encode_key(&self, event: &crate::input::KeyEvent) -> Vec<u8> {
+        crate::input::encode_legacy(event, &self.modes)
+    }
+
     /// The scroll region as `(top, bottom)` rows, inclusive, counted from 0.
     pub fn scroll_region(&self) -> (usize, usize) {
         (self.top, self.bottom)

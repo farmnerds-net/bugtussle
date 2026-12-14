@@ -6,6 +6,7 @@
 use std::time::{Duration, Instant};
 
 use bugtussle_core::Terminal;
+use bugtussle_core::input::{Key, KeyEvent, Modifiers};
 use bugtussle_core::screen::{Selection, WindowInfo};
 use bugtussle_harness::golden::snapshot;
 use bugtussle_harness::session::{Event, ModelWindow, Session, SessionError};
@@ -396,6 +397,51 @@ fn without_clipboards_a_read_gets_no_answer() {
     session.wait_for_text("asked", PATIENCE).unwrap();
     assert_eq!(session.clipboard(Selection::Clipboard), None);
     assert_eq!(session.lines()[0], "asked", "no reply was echoed");
+}
+
+// --- Keys -------------------------------------------------------------------------
+
+/// A program that sets `modes`, then shows the next `count` bytes it reads
+/// with escape made visible as `E`.
+fn key_reader(modes: &str, count: usize) -> Session {
+    sh(&format!(
+        "stty raw -echo; printf '{modes}ready'; \
+         keys=$(dd bs=1 count={count} 2>/dev/null); stty sane; \
+         printf '\\n[%s]\\n' \"$(printf %s \"$keys\" | tr '\\033' E)\"; read line"
+    ))
+}
+
+#[test]
+fn a_key_is_sent_as_the_terminal_encodes_it() {
+    let mut session = key_reader("", 3);
+    session.wait_for_text("ready", PATIENCE).unwrap();
+    session.key(&KeyEvent::press(Key::Up)).unwrap();
+    session.wait_for_text("]", PATIENCE).unwrap();
+    assert!(session.shows("[E[A]"), "{:?}", session.lines());
+}
+
+#[test]
+fn a_key_follows_the_modes_the_program_set() {
+    // The program turned on application cursor keys before reading.
+    let mut session = key_reader("\\033[?1h", 3);
+    session.wait_for_text("ready", PATIENCE).unwrap();
+    session.key(&KeyEvent::press(Key::Up)).unwrap();
+    session.wait_for_text("]", PATIENCE).unwrap();
+    assert!(session.shows("[EOA]"), "{:?}", session.lines());
+}
+
+#[test]
+fn a_key_that_sends_nothing_is_not_an_error_and_a_key_is_recorded_as_typing() {
+    let mut session = key_reader("", 1);
+    session.wait_for_text("ready", PATIENCE).unwrap();
+    session.record();
+    session.key(&KeyEvent::press(Key::CapsLock)).unwrap();
+    assert!(session.recording().is_empty());
+    session
+        .key(&KeyEvent::press(Key::Char('x')).with(Modifiers::SHIFT))
+        .unwrap();
+    assert_eq!(session.recording()[0], Event::Typed(b"X".to_vec()));
+    session.wait_for_text("[X]", PATIENCE).unwrap();
 }
 
 // --- Recording ----------------------------------------------------------------

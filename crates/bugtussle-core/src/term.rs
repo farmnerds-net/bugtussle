@@ -1,5 +1,6 @@
 //! A parser and a screen wired together.
 
+use crate::input::KeyEvent;
 use crate::parser::Parser;
 use crate::screen::Screen;
 
@@ -38,6 +39,18 @@ impl Terminal {
     /// program's input.
     pub fn take_replies(&mut self) -> Vec<u8> {
         self.screen.take_replies()
+    }
+
+    /// What `event` sends to the program: the bytes for the host to write
+    /// to the program's input, encoded for the modes the program has set.
+    /// With send/receive mode (SRM) reset they are also shown on this
+    /// terminal, which is local echo.
+    pub fn key(&mut self, event: &KeyEvent) -> Vec<u8> {
+        let bytes = self.screen.encode_key(event);
+        if !self.screen.modes().send_receive {
+            self.advance(&bytes);
+        }
+        bytes
     }
 
     /// The screen.
