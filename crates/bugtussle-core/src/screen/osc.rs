@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use super::cell::{Hyperlink, LinkId};
-use super::palette::{Dynamic, Rgb};
+use super::palette::{Dynamic, Rgb, Special};
 use super::{MAX_LINK_ID_BYTES, MAX_LINK_URI_BYTES, MAX_TITLE_BYTES, Screen};
 
 /// The first dynamic colour's OSC number, and the last one xterm defines.
@@ -17,6 +17,23 @@ const DYNAMIC_LAST: u32 = 19;
 
 /// A decimal number with nothing else around it. No sign, no spaces, and
 /// short enough that it cannot overflow.
+/// A colour OSC 4 and OSC 104 can name: one of the 256, or one of the
+/// special colours that follow them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ColorSlot {
+    Indexed(u8),
+    Special(Special),
+}
+
+impl ColorSlot {
+    fn from_index(index: u32) -> Option<Self> {
+        match u8::try_from(index) {
+            Ok(index) => Some(Self::Indexed(index)),
+            Err(_) => Special::from_number(index - 256).map(Self::Special),
+        }
+    }
+}
+
 fn number(text: &[u8]) -> Option<u32> {
     if text.is_empty() || text.len() > 6 || !text.iter().all(u8::is_ascii_digit) {
         return None;
@@ -93,11 +110,11 @@ impl Screen {
             7 => self.osc_working_directory(rest),
             9 => self.osc_conemu(rest),
             133 => self.osc_shell_mark(rest),
-            4 => self.osc_colors(rest, terminator),
+            4 | 5 => self.osc_colors(command, rest, terminator),
             8 => self.osc_hyperlink(rest),
             52 => self.osc_clipboard(rest, bell_terminated),
             DYNAMIC_FIRST..=DYNAMIC_LAST => self.osc_dynamic_colors(command, rest, terminator),
-            104 => self.osc_reset_colors(rest),
+            104 | 105 => self.osc_reset_colors(command, rest),
             110..=119 => {
                 if let Some(which) = Dynamic::from_code(command - 100) {
                     self.palette.set_dynamic(which, None);
@@ -143,24 +160,45 @@ impl Screen {
         }));
     }
 
-    /// OSC 4: `index ; colour` pairs. A colour of `?` asks what the entry
-    /// currently is; the answer has the same shape as the request.
-    fn osc_colors(&mut self, text: &[u8], terminator: &str) {
+    /// OSC 4 and OSC 5: `number ; colour` pairs. A colour of `?` asks what
+    /// the entry currently is; the answer has the same shape as the
+    /// request. OSC 4 numbers the 256 colours and then, from 256, the five
+    /// special colours; OSC 5 (`first` 256) numbers the special colours
+    /// from 0 (xterm's `ChangeAnsiColorRequest`).
+    fn osc_colors(&mut self, command: u32, text: &[u8], terminator: &str) {
+        let first: u32 = if command == 5 { 256 } else { 0 };
         let mut parts = text.split(|&byte| byte == b';');
-        while let (Some(index), Some(spec)) = (parts.next(), parts.next()) {
+        while let (Some(text), Some(spec)) = (parts.next(), parts.next()) {
             // A pair that makes no sense is skipped; the pairs after it
             // still count.
-            let Some(index) = number(index).and_then(|n| u8::try_from(n).ok()) else {
+            let Some((given, slot)) = number(text).and_then(|given| {
+                let slot = ColorSlot::from_index(first + given)?;
+                Some((given, slot))
+            }) else {
                 continue;
             };
             if spec == b"?" {
-                let mut reply = format!("\x1b]4;{index};");
-                self.palette.color(index).push_spec(&mut reply);
+                let mut reply = format!("\x1b]{command};{given};");
+                self.color_in(slot).push_spec(&mut reply);
                 reply.push_str(terminator);
                 self.reply(&reply);
             } else if let Some(color) = Rgb::parse(spec) {
-                self.palette.set_color(index, Some(color));
+                self.set_color_in(slot, Some(color));
             }
+        }
+    }
+
+    fn color_in(&self, slot: ColorSlot) -> Rgb {
+        match slot {
+            ColorSlot::Indexed(index) => self.palette.color(index),
+            ColorSlot::Special(which) => self.palette.special(which),
+        }
+    }
+
+    fn set_color_in(&mut self, slot: ColorSlot, color: Option<Rgb>) {
+        match slot {
+            ColorSlot::Indexed(index) => self.palette.set_color(index, color),
+            ColorSlot::Special(which) => self.palette.set_special(which, color),
         }
     }
 
@@ -183,16 +221,25 @@ impl Screen {
         }
     }
 
-    /// OSC 104: put the listed palette entries back to the theme's colours,
-    /// or every entry when none is listed.
-    fn osc_reset_colors(&mut self, text: &[u8]) {
+    /// OSC 104 and OSC 105: put the listed colours back to what the
+    /// theme gives, or all of them when none is listed. They are numbered
+    /// as in OSC 4 and OSC 5. With none listed OSC 104 resets the special
+    /// colours along with the 256, as in xterm; OSC 105 only the special
+    /// ones.
+    fn osc_reset_colors(&mut self, command: u32, text: &[u8]) {
+        let first: u32 = if command == 105 { 256 } else { 0 };
         if text.is_empty() {
-            self.palette.reset_colors();
+            if command == 105 {
+                self.palette.reset_special();
+            } else {
+                self.palette.reset_colors();
+            }
             return;
         }
-        for index in text.split(|&byte| byte == b';') {
-            if let Some(index) = number(index).and_then(|n| u8::try_from(n).ok()) {
-                self.palette.set_color(index, None);
+        for text in text.split(|&byte| byte == b';') {
+            let slot = number(text).and_then(|given| ColorSlot::from_index(first + given));
+            if let Some(slot) = slot {
+                self.set_color_in(slot, None);
             }
         }
     }

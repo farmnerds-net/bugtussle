@@ -66,7 +66,7 @@ checksum-extension 5        only when XTCHECKSUM selected a form other than DEC'
 cursor-style 2              only when DECSCUSR set a cursor shape
 link id=k http://x          only when a hyperlink is open: what the next character joins
 clipboard clipboard="hi"    only when a program wrote a clipboard: which one, and the data
-colors 1=#0000ff bg=#101010 only when a program changed colours: index, fg, bg or cursor
+colors 1=#0000ff bg=#101010 only when a program changed colours: index, fg, bg, cursor, or a special colour (bold, underline, blink, reverse, italic)
 replies \e[0n               only when the terminal owes the program replies
 --- scrollback (1)          only when lines have scrolled off
 |old   |

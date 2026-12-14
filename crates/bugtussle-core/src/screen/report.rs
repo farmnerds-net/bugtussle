@@ -24,6 +24,13 @@ pub const MAX_PENDING_REPLY_BYTES: usize = 64 * 1024;
 /// A DECRQSS request may name a setting with at most this many bytes.
 const MAX_DECRQSS_REQUEST: usize = 4;
 
+/// The longest XTGETTCAP request that is looked at, in bytes: room for a
+/// dozen names. A longer one is answered as unknown, unread.
+const MAX_XTGETTCAP_REQUEST: usize = 256;
+
+/// What the terminal calls itself: the value of `TERM`.
+const TERMINAL_NAME: &str = "xterm-256color";
+
 /// What a device control string in progress is for.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(super) enum Dcs {
@@ -32,6 +39,8 @@ pub(super) enum Dcs {
     Ignored,
     /// DECRQSS: the bytes naming the setting being asked about.
     RequestStatus(Vec<u8>),
+    /// XTGETTCAP: the names asked for, in hexadecimal.
+    Capabilities(Vec<u8>),
 }
 
 fn push_color(out: &mut String, color: Color, base: u16) {
@@ -81,6 +90,30 @@ fn sgr_parameters(style: &Style) -> String {
     push_color(&mut out, style.bg, 40);
     push_color(&mut out, style.underline_color, 50);
     out
+}
+
+/// The value XTGETTCAP reports for a capability named in hexadecimal by
+/// its termcap or terminfo name.
+fn capability(hex_name: &[u8]) -> Option<&'static str> {
+    let (pairs, odd) = hex_name.as_chunks::<2>();
+    if !odd.is_empty() {
+        return None;
+    }
+    let name: Vec<u8> = pairs
+        .iter()
+        .filter_map(|pair| {
+            let high = char::from(pair[0]).to_digit(16)?;
+            let low = char::from(pair[1]).to_digit(16)?;
+            u8::try_from(high << 4 | low).ok()
+        })
+        .collect();
+    match name.as_slice() {
+        b"Co" | b"colors" => Some("256"),
+        b"TN" | b"name" => Some(TERMINAL_NAME),
+        // Bits for each of red, green and blue.
+        b"RGB" => Some("8"),
+        _ => None,
+    }
 }
 
 /// What `style` and `other` have in common: an attribute both have, a
@@ -151,6 +184,59 @@ impl Screen {
             }
             _ => {}
         }
+    }
+
+    /// XTGETTCAP, `DCS + q names ST`: what the terminal's description says
+    /// for each name, names and values in hexadecimal. BugTussle answers
+    /// for the number of colours (`Co`, `colors`), its name (`TN`, `name`)
+    /// and direct colour (`RGB`); xterm also answers for keys, which wait
+    /// for the input encoder.
+    ///
+    /// The shape of the reply is xterm's, oddities included: `1` or `0` for
+    /// whether the first name was known, then each `name=value` with the
+    /// name as it was written, stopping after the first name that is not
+    /// known, which is still echoed as far as it was hexadecimal digits.
+    /// Nothing but those digits, `=`, `;` and fixed values goes back.
+    fn report_capabilities(&mut self, request: &[u8]) {
+        let request = if request.len() > MAX_XTGETTCAP_REQUEST {
+            &[][..]
+        } else {
+            request
+        };
+        let mut reply = String::new();
+        let mut rest = request;
+        loop {
+            let digits = rest
+                .iter()
+                .take_while(|byte| byte.is_ascii_hexdigit())
+                .count();
+            let (name, after) = rest.split_at(digits);
+            let ended = matches!(after.first(), None | Some(b';'));
+            let value = capability(name).filter(|_| ended);
+            if reply.is_empty() {
+                reply.push_str(if value.is_some() {
+                    "\x1bP1+r"
+                } else {
+                    "\x1bP0+r"
+                });
+            }
+            // Hexadecimal digits are ASCII.
+            reply.extend(name.iter().map(|&byte| char::from(byte)));
+            let Some(value) = value else { break };
+            reply.push('=');
+            for byte in value.bytes() {
+                let _ = write!(reply, "{byte:02X}");
+            }
+            match after.split_first() {
+                Some((b';', next)) => {
+                    reply.push(';');
+                    rest = next;
+                }
+                _ => break,
+            }
+        }
+        reply.push_str("\x1b\\");
+        self.reply(&reply);
     }
 
     /// XTREPORTSGR, `CSI Pt ; Pl ; Pb ; Pr # |`: the rendition every cell
@@ -269,28 +355,34 @@ impl Screen {
 
     /// The start of a device control string.
     pub(super) fn dcs_start(&mut self, intermediates: &[u8], ignore: bool, action: u8) {
-        self.dcs = if !ignore && intermediates == b"$" && action == b'q' {
-            Dcs::RequestStatus(Vec::new())
-        } else {
-            Dcs::Ignored
+        self.dcs = match (intermediates, action) {
+            _ if ignore => Dcs::Ignored,
+            (b"$", b'q') => Dcs::RequestStatus(Vec::new()),
+            (b"+", b'q') => Dcs::Capabilities(Vec::new()),
+            _ => Dcs::Ignored,
         };
     }
 
     /// One byte of device control string data.
     pub(super) fn dcs_data(&mut self, byte: u8) {
-        if let Dcs::RequestStatus(request) = &mut self.dcs {
-            // One byte over the limit is kept so the request reads as
-            // unknown; the rest is dropped.
-            if request.len() <= MAX_DECRQSS_REQUEST {
-                request.push(byte);
-            }
+        // One byte over the limit is kept so the request reads as
+        // unknown; the rest is dropped.
+        let (request, limit) = match &mut self.dcs {
+            Dcs::RequestStatus(request) => (request, MAX_DECRQSS_REQUEST),
+            Dcs::Capabilities(request) => (request, MAX_XTGETTCAP_REQUEST),
+            Dcs::Ignored => return,
+        };
+        if request.len() <= limit {
+            request.push(byte);
         }
     }
 
     /// The end of a device control string.
     pub(super) fn dcs_end(&mut self) {
-        let Dcs::RequestStatus(request) = std::mem::take(&mut self.dcs) else {
-            return;
+        let request = match std::mem::take(&mut self.dcs) {
+            Dcs::RequestStatus(request) => request,
+            Dcs::Capabilities(request) => return self.report_capabilities(&request),
+            Dcs::Ignored => return,
         };
         // DECRQSS: answer with the sequence that would restore the setting.
         let setting = match request.as_slice() {

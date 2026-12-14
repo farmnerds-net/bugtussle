@@ -108,7 +108,9 @@ fn a_bad_pair_is_skipped_and_the_rest_still_count() {
 #[test]
 fn a_question_about_an_entry_that_does_not_exist_gets_no_answer() {
     assert_eq!(
-        replies("\x1b]4;256;?\x07\x1b]4;;?\x07\x1b]4;?\x07\x1b]4\x07\x1b]4;\x07"),
+        // 261 is the first number past the 256 colours and the five
+        // special colours that follow them.
+        replies("\x1b]4;261;?\x07\x1b]4;;?\x07\x1b]4;?\x07\x1b]4\x07\x1b]4;\x07"),
         ""
     );
 }

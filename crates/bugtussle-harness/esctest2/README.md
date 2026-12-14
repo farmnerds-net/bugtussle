@@ -37,6 +37,7 @@ on the other end (`harness::session`), 80 columns by 25 rows, no window.
 | Checksum form | 23 | What esctest2's README has xterm set to (`checksumExtension: 23`) |
 | Window operations | allowed, with a pretend window | esctest2 resizes, moves and iconifies the window, and resets its size before every test. Off by default in the core. The session keeps a model window (10x20 pixel cells on a 1920x1080 screen) and carries the requests out |
 | Clipboard reads | allowed, with pretend clipboards | esctest2 writes the clipboard with OSC 52 and reads it back. Reading is off by default in the core |
+| Text and background colours | black on white | xterm's defaults. esctest2 sets exactly these before each test and expects a reset of the text colour to bring black back |
 | Title reports | allowed | esctest2 reads titles back to check the title stack and title modes. Off by default in the core |
 
 ## Working on one group of tests

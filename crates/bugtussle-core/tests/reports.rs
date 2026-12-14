@@ -224,7 +224,9 @@ fn request_status_string_for_an_unknown_setting_says_invalid() {
 
 #[test]
 fn other_device_control_strings_get_no_reply() {
-    assert_eq!(replies("\x1bPqsixel data\x1b\\\x1bP+q544e\x1b\\"), "");
+    // Sixel graphics and XTSETTCAP. (XTGETTCAP, `+q`, was here until it
+    // was given an answer.)
+    assert_eq!(replies("\x1bPqsixel data\x1b\\\x1bP+p544e=31\x1b\\"), "");
 }
 
 // --- Cursor style ---------------------------------------------------------

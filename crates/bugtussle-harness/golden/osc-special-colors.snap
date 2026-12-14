@@ -1,0 +1,11 @@
+size 8x2
+cursor 0,0
+pen default
+region 0-1
+modes default
+tabs none
+colors bold=#102030 italic=#708090
+replies \e]5;0;rgb:1010/2020/3030\e\\\e]4;256;rgb:1010/2020/3030\e\\\e]5;1;rgb:ebeb/dbdb/b2b2\e\\
+--- screen
+|        |
+|        |
