@@ -239,6 +239,10 @@ pub struct Screen {
     link_runs: u64,
     /// Saved cursors, one for the primary screen and one for the alternate.
     saved: [Option<SavedCursor>; 2],
+    /// XTSAVE: the DEC private modes a program has saved, each with the
+    /// value it had. One entry a mode, so no longer than the list of
+    /// modes there are.
+    saved_modes: Vec<(u16, bool)>,
 
     /// First and last row of the scroll region, inclusive.
     top: usize,
@@ -325,6 +329,7 @@ impl Screen {
             link: None,
             link_runs: 0,
             saved: [None, None],
+            saved_modes: Vec::new(),
             top: 0,
             bottom: rows - 1,
             left: 0,
@@ -1007,6 +1012,31 @@ impl Screen {
         }
         line.clear_wrap();
         line.fix_wide();
+    }
+
+    /// XTSAVE, `CSI ? Pm s`: remember the value of each DEC private mode
+    /// named, for XTRESTORE. Saving again replaces what was remembered.
+    fn save_modes(&mut self, params: &Params) {
+        for &mode in params.flat() {
+            if let Some(on) = self.dec_mode(mode) {
+                self.saved_modes.retain(|&(saved, _)| saved != mode);
+                self.saved_modes.push((mode, on));
+            }
+        }
+    }
+
+    /// XTRESTORE, `CSI ? Pm r`: put each DEC private mode named back to the
+    /// value XTSAVE remembered, with everything setting it does. A mode
+    /// that was never saved is left alone; xterm sets it to "reset", the
+    /// value its table of saved modes starts with, which would turn
+    /// autowrap off and hide the cursor.
+    fn restore_modes(&mut self, params: &Params) {
+        for &mode in params.flat() {
+            let saved = self.saved_modes.iter().find(|&&(saved, _)| saved == mode);
+            if let Some(&(_, on)) = saved {
+                self.set_dec_mode(mode, on);
+            }
+        }
     }
 
     /// DECIC and DECDC: insert or delete `count` columns at `col` on every
@@ -1754,12 +1784,10 @@ impl Perform for Screen {
                 self.carriage_return();
             }
             (b"", b'G') => self.move_to_column(count(params, 0) - 1),
-            // HPA is not relative to the margin, even in origin mode
-            // (esctest2 HPA_IgnoresOriginMode).
-            (b"", b'`') => {
-                self.cursor.col = (count(params, 0) - 1).min(self.cols - 1);
-                self.cursor.pending_wrap = false;
-            }
+            // HPA addresses a column as CHA and CUP do: from the left
+            // margin in origin mode (xterm's CursorSet; esctest2
+            // HPA_IgnoresOriginMode reads the position back that way).
+            (b"", b'`') => self.move_to_column(count(params, 0) - 1),
             (b"", b'H' | b'f') => self.move_to(count(params, 0) - 1, count(params, 1) - 1),
             (b"", b'd') => {
                 // VPA moves between rows only; the column stays where it
@@ -1828,6 +1856,8 @@ impl Perform for Screen {
                 usize::from(params.get_or(0, 0)),
                 usize::from(params.get_or(1, 0)),
             ),
+            (b"?", b's') => self.save_modes(params),
+            (b"?", b'r') => self.restore_modes(params),
             (b"", b'n') => self.device_status(params, false),
             (b"?", b'n') => self.device_status(params, true),
             (b"", b'c') => self.primary_attributes(params),

@@ -1,0 +1,9 @@
+# The DEC status reports (CSI ? Ps n): no printer (15), keys not locked
+# (25), a North American keyboard (26), no locator (55, 56), no macros
+# (62, 63), no line errors (75) and no sessions (85). Then, in origin mode
+# with margins from row 2 and column 3, the cursor position counted from
+# both margins.
+size 12x4
+---
+\e[?15n\e[?25n\e[?26n\e[?55n\e[?56n\e[?62n\e[?63;7n\e[?75n\e[?85n
+\e[?69h\e[3;9s\e[2;4r\e[?6h\e[2;3H\e[6n

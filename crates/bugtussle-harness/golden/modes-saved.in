@@ -1,0 +1,6 @@
+# XTSAVE (CSI ? Pm s) and XTRESTORE (CSI ? Pm r): autowrap and bracketed
+# paste are saved, both are changed, and only autowrap is restored, so the
+# "ab" at the end of the line wraps.
+size 8x3
+---
+\e[?7;2004s\e[?7l\e[?2004h\e[?7r\e[1;8Hab

@@ -3,22 +3,9 @@
 # A test that fails without being here fails CI. So does a test here that
 # passes, until it is taken off: BUGTUSSLE_BLESS=1 on the esctest2 test does
 # that, and does nothing else. The T2 gate needs this list empty.
-CHATests.test_CHA_RespectsOriginMode
-CUPTests.test_CUP_RespectsOriginMode
 DA2Tests.test_DA2_0
 DA2Tests.test_DA2_NoParameter
 DATests.test_DA_0
 DATests.test_DA_NoParameter
-DECDSRTests.test_DECDSR_DECCKSR
-DECDSRTests.test_DECDSR_DECMSR
-DECDSRTests.test_DECDSR_DSRDECLocatorStatus
-DECDSRTests.test_DECDSR_DSRDataIntegrity
 DECDSRTests.test_DECDSR_DSRKeyboard
-DECDSRTests.test_DECDSR_DSRMultipleSessionStatus
-DECDSRTests.test_DECDSR_DSRPrinterPort
-DECDSRTests.test_DECDSR_DSRUDKLocked
-DECDSRTests.test_DECDSR_LocatorType
-HVPTests.test_HVP_RespectsOriginMode
 SMTests.test_SM_LNM_LR
-XtermSaveTests.test_XtermSave_SaveResetState
-XtermSaveTests.test_XtermSave_SaveSetState

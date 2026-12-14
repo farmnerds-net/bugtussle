@@ -169,19 +169,57 @@ impl Screen {
         }
     }
 
-    /// DSR, `CSI Ps n`.
+    /// DSR, `CSI Ps n`, and the DEC reports, `CSI ? Ps n`. The DEC ones
+    /// came with different terminals, so each needs its level, and each
+    /// answers what xterm answers where that is true here: no printer, no
+    /// locator, nothing wrong.
     pub(super) fn device_status(&mut self, params: &Params, private: bool) {
+        let level = self.level;
         match (params.get_or(0, 0), private) {
             (5, false) => self.reply("\x1b[0n"),
             (6, _) => {
-                // In origin mode the row is counted from the top of the
-                // scroll region, the same way CUP addresses it.
-                let first = if self.modes.origin { self.top } else { 0 };
-                let row = self.cursor.row.saturating_sub(first) + 1;
-                let col = self.cursor.col + 1;
+                // In origin mode the position is counted from the top and
+                // left margins, the same way CUP addresses it.
+                let (first_row, first_col) = if self.modes.origin {
+                    (self.top, self.left)
+                } else {
+                    (0, 0)
+                };
+                let row = self.cursor.row.saturating_sub(first_row) + 1;
+                let col = self.cursor.col.saturating_sub(first_col) + 1;
+                // From the VT400s DECXCPR also gives the page. That waits
+                // for the decision on which terminal BugTussle says it is
+                // (DA2): programs take the shape of this reply from that.
                 let marker = if private { "?" } else { "" };
                 self.reply(&format!("\x1b[{marker}{row};{col}R"));
             }
+            // Printer: none.
+            (15, true) if level >= 2 => self.reply("\x1b[?13n"),
+            // User-defined keys: not locked.
+            (25, true) if level >= 2 => self.reply("\x1b[?20n"),
+            // Keyboard: North American; from level 3 "ready"; from level 4
+            // the type, an LK201.
+            (26, true) if level >= 2 => self.reply(match level {
+                2 => "\x1b[?27;1n",
+                3 => "\x1b[?27;1;0n",
+                _ => "\x1b[?27;1;0;0n",
+            }),
+            // Locator: none, and so of no known type.
+            (55, true) if level >= 3 => self.reply("\x1b[?53n"),
+            (56, true) if level >= 3 => self.reply("\x1b[?57;0n"),
+            // DECMSR: no space for macros. xterm writes the zero as four
+            // hexadecimal digits here and in the next.
+            (62, true) if level >= 4 => self.reply("\x1b[0000*{"),
+            // DECCKSR: the checksum of the macros there are none of, with
+            // the number the request gave.
+            (63, true) if level >= 4 => {
+                let id = params.get_or(1, 0);
+                self.reply(&format!("\x1bP{id}!~0000\x1b\\"));
+            }
+            // Data integrity: no errors.
+            (75, true) if level >= 4 => self.reply("\x1b[?70n"),
+            // Multiple sessions: not configured.
+            (85, true) if level >= 4 => self.reply("\x1b[?83n"),
             _ => {}
         }
     }
@@ -299,32 +337,9 @@ impl Screen {
         // not (a printer, national character sets) is not recognised.
         let value = if private {
             match mode {
-                1 => settable(modes.application_cursor_keys),
-                3 => settable(modes.column_132),
-                4 => settable(modes.smooth_scroll),
-                5 => settable(modes.reverse_video),
-                6 => settable(modes.origin),
-                7 => settable(modes.autowrap),
-                9 => settable(modes.mouse_x10),
-                12 => settable(modes.cursor_blink),
-                25 => settable(modes.cursor_visible),
-                40 => settable(modes.allow_column_mode),
-                41 => settable(modes.tab_wraps_first),
-                45 => settable(modes.reverse_wrap),
-                1045 => settable(modes.reverse_wrap_extended),
-                66 => settable(modes.application_keypad),
-                67 => settable(modes.backarrow_sends_backspace),
-                69 => settable(modes.left_right_margins),
-                95 => settable(modes.keep_on_column_change),
-                47 | 1047 | 1049 => settable(self.alternate_active),
-                1000 => settable(modes.mouse_normal),
-                1002 => settable(modes.mouse_button_event),
-                1003 => settable(modes.mouse_any_event),
-                1004 => settable(modes.focus_events),
-                1006 => settable(modes.mouse_sgr),
-                1007 => settable(modes.alternate_scroll),
-                2004 => settable(modes.bracketed_paste),
-                2026 => settable(modes.synchronized_output),
+                mode if self.dec_mode(mode).is_some() => {
+                    settable(self.dec_mode(mode) == Some(true))
+                }
                 // Autorepeat and modes of DEC hardware and firmware that a
                 // terminal emulator is not: block-mode transmission, edit
                 // keys, cursor coupling between pages, keyboard usage,
@@ -351,6 +366,41 @@ impl Screen {
         };
         let marker = if private { "?" } else { "" };
         self.reply(&format!("\x1b[{marker}{mode};{value}$y"));
+    }
+
+    /// Whether DEC private mode `mode` is set, for the modes a program
+    /// can set and reset. DECRQM reports these, and XTSAVE saves them.
+    pub(super) fn dec_mode(&self, mode: u16) -> Option<bool> {
+        let modes = &self.modes;
+        Some(match mode {
+            1 => modes.application_cursor_keys,
+            3 => modes.column_132,
+            4 => modes.smooth_scroll,
+            5 => modes.reverse_video,
+            6 => modes.origin,
+            7 => modes.autowrap,
+            9 => modes.mouse_x10,
+            12 => modes.cursor_blink,
+            25 => modes.cursor_visible,
+            40 => modes.allow_column_mode,
+            41 => modes.tab_wraps_first,
+            45 => modes.reverse_wrap,
+            1045 => modes.reverse_wrap_extended,
+            66 => modes.application_keypad,
+            67 => modes.backarrow_sends_backspace,
+            69 => modes.left_right_margins,
+            95 => modes.keep_on_column_change,
+            47 | 1047 | 1049 => self.alternate_active,
+            1000 => modes.mouse_normal,
+            1002 => modes.mouse_button_event,
+            1003 => modes.mouse_any_event,
+            1004 => modes.focus_events,
+            1006 => modes.mouse_sgr,
+            1007 => modes.alternate_scroll,
+            2004 => modes.bracketed_paste,
+            2026 => modes.synchronized_output,
+            _ => return None,
+        })
     }
 
     /// The start of a device control string.

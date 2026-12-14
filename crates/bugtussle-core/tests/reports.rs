@@ -56,7 +56,9 @@ fn dec_cursor_position_report_carries_the_private_marker() {
 
 #[test]
 fn unknown_status_requests_get_no_reply() {
-    assert_eq!(replies("\x1b[n\x1b[0n\x1b[7n\x1b[?5n\x1b[?15n"), "");
+    // (`?15n`, the printer's status, was here until it was given its
+    // answer, "no printer".)
+    assert_eq!(replies("\x1b[n\x1b[0n\x1b[7n\x1b[?5n\x1b[?16n"), "");
 }
 
 // --- Device attributes and version -----------------------------------------
